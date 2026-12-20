@@ -3,23 +3,37 @@
 A party ranking game for the TV, with phones as controllers. One player (the **Ranker**) secretly ranks five topic cards from the star (best) to the coal (worst) on their phone. Everyone else guesses that order on their own phone, then the TV reveals it card by card.
 
 ## What you need
-- A Mac with [Node.js](https://nodejs.org) installed (any recent version; it needs no other packages).
-- The Mac connected to the TV (HDMI cable or AirPlay screen mirroring).
-- Everyone's phones on the **same Wi-Fi** as the Mac.
+- A **Mac or Windows** computer with [Node.js](https://nodejs.org) installed (any recent version; it needs no other packages).
+- The computer connected to the TV (an HDMI cable is smoothest; AirPlay or wireless display also works).
+- Everyone's phones on the **same Wi-Fi** as the computer.
 
 ## Getting the game
 On GitHub, click **Code → Download ZIP** and unzip it, or run `git clone https://github.com/AGD3SIGN/star-to-coal.git`.
 
 ## Starting the game
-1. Double-click **`Start Star to Coal.command`**. (Or run `node server.js` in Terminal from this folder.)
-   - The first time, macOS may ask whether to allow incoming network connections for `node`. Click **Allow**, or phones can't connect.
-   - If a phone never loads the page: on iPhone, Chrome and other non-Safari browsers need **Settings → (browser) → Local Network** turned on. Safari works without it. The phone must also be on the same Wi-Fi as the Mac (its IP address starts with the same numbers, like 10.0.0.x). The Mac's server window prints **Device connected** with each phone's address when one reaches it.
-   - The first time, macOS might also refuse to open the .command file. Right-click it → **Open** → **Open**.
-2. The TV screen opens in your browser at `http://localhost:3000/tv`. Click once to start, then press **F** for full screen.
-3. Everyone scans the QR code (or types the address shown) and types a name and picks a color. They can also tap **Take a selfie** to use a photo; otherwise they show as a monogram of their initials. Photos can be retaken or removed from the phone's lobby screen, stay only in the server's memory, and are gone when it stops.
-4. The first person to join is the **host phone** 🎙️ and gets Start / Next / Reveal buttons too. Anyone can also control the game from the Mac.
+### On a Mac
+Double-click **`Start Star to Coal.command`**. The TV screen opens in your browser by itself.
+- If macOS refuses to open the file the first time, right-click it → **Open** → **Open**.
+- If macOS asks whether `node` can accept incoming network connections, click **Allow**, or phones can't connect.
 
-Keep the Terminal window open while you play. Close it (or press Ctrl+C) to quit.
+### On Windows
+1. Open the game's folder in File Explorer, click the address bar, type `powershell` and press Enter.
+2. Run `node server.js`.
+3. Open `http://localhost:3000/tv` in your browser.
+- If Windows Firewall asks about Node.js, allow it on **private networks**, or phones can't connect.
+- If phones can't reach the address on the TV, the computer may be showing a VPN or virtual network instead of your Wi-Fi. Run `ipconfig` to find the Wi-Fi IPv4 address, press Ctrl+C to stop the game, then start it with that address: `$env:HOST_IP="192.168.1.20"; node server.js`
+
+### Then, on either one
+1. On the TV screen, click once to start, then press **F** for full screen.
+2. Everyone scans the QR code (or types the address shown) and types a name and picks a color. They can also tap **Take a selfie** to use a photo; otherwise they show as a monogram of their initials. Photos can be retaken or removed from the phone's lobby screen, stay only in the server's memory, and are gone when it stops.
+3. The first person to join is the **host phone** 🎙️ and gets Start / Next / Reveal buttons too. Anyone can also control the game from the computer.
+
+If a phone never loads the page:
+- Check that it's on the same Wi-Fi as the computer.
+- On iPhone, Chrome and other non-Safari browsers need **Settings → (browser) → Local Network** turned on. Safari works without it.
+- The game's window prints **Device connected** with each phone's address when one reaches it.
+
+Keep the Terminal or PowerShell window open while you play. Close it (or press Ctrl+C) to quit.
 
 ## Modes
 - **Every player for themselves:** 1 point per card in the right spot, +3 bonus for a perfect 5/5 (8 total). The Ranker doesn't score that round. "Everyone ranks once" keeps it fair.
@@ -47,7 +61,8 @@ Click a player in the lobby to remove them.
 - **Write-in cards:** the deck has 15 "create your own" cards, so one comes up about every three rounds (change `WRITE_IN_COPIES` in `server.js`). When the Ranker draws one, all five cards stay face down on the TV and every phone while the Ranker writes any topic on their phone. Once it's written, the cards turn over. (With no write-in, the cards turn over as soon as they're dealt.) Everyone who places it right gets **+2 bonus points** (in co-op, the family gets the 2).
 - **No repeats:** the deck keeps its place between games and restarts (saved in `deck-state.json`). A card only comes back after the whole deck has been played, and the most recently played cards go to the bottom of the next shuffle. Delete `deck-state.json` to start the deck fresh.
 - Add your own family inside jokes to `topics.js` (one quoted line each), then restart the game. New cards join the unplayed part of the deck.
-- Different port? Run `PORT=4000 node server.js`. If the QR shows the wrong address, run `HOST_IP=192.168.1.20 node server.js` with your Mac's Wi-Fi IP.
+- Different port? On a Mac, run `PORT=4000 node server.js`. On Windows, run `$env:PORT=4000; node server.js` in PowerShell.
+- QR code shows the wrong address on a Mac? Run `HOST_IP=192.168.1.20 node server.js` with your Wi-Fi IP. (For Windows, see above.)
 
 ## License
-[MIT](LICENSE)
+[MIT](LICENSE). Free to use, change and share, on Mac or Windows, as long as the copyright notice stays with it.
