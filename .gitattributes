@@ -1,0 +1,2 @@
+# Windows needs its own line endings in this file, so store it exactly as it is
+*.bat -text

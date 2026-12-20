@@ -17,11 +17,11 @@ Double-click **`Start Star to Coal.command`**. The TV screen opens in your brows
 - If macOS asks whether `node` can accept incoming network connections, click **Allow**, or phones can't connect.
 
 ### On Windows
-1. Open the game's folder in File Explorer, click the address bar, type `powershell` and press Enter.
-2. Run `node server.js`.
-3. Open `http://localhost:3000/tv` in your browser.
+Double-click **`Start Star to Coal.bat`**. The TV screen opens in your browser by itself.
+- If you downloaded the ZIP, right-click it and choose **Extract All** first.
+- If Windows says it protected your PC, click **More info** → **Run anyway**.
 - If Windows Firewall asks about Node.js, allow it on **private networks**, or phones can't connect.
-- If phones can't reach the address on the TV, the computer may be showing a VPN or virtual network instead of your Wi-Fi. Run `ipconfig` to find the Wi-Fi IPv4 address, press Ctrl+C to stop the game, then start it with that address: `$env:HOST_IP="192.168.1.20"; node server.js`
+- If phones can't reach the address on the TV, the computer may be showing a VPN or virtual network instead of your Wi-Fi. Close the game, then open the game's folder in File Explorer, click the address bar, type `powershell` and press Enter. Run `ipconfig` to find the Wi-Fi IPv4 address, start the game with that address, and open `http://localhost:3000/tv` yourself: `$env:HOST_IP="192.168.1.20"; node server.js`
 
 ### Then, on either one
 1. On the TV screen, click once to start, then press **F** for full screen.
@@ -33,7 +33,7 @@ If a phone never loads the page:
 - On iPhone, Chrome and other non-Safari browsers need **Settings → (browser) → Local Network** turned on. Safari works without it.
 - The game's window prints **Device connected** with each phone's address when one reaches it.
 
-Keep the Terminal or PowerShell window open while you play. Close it (or press Ctrl+C) to quit.
+Keep the game's window open while you play. Close it (or press Ctrl+C) to quit.
 
 ## Modes
 - **Every player for themselves:** 1 point per card in the right spot, +3 bonus for a perfect 5/5 (8 total). The Ranker doesn't score that round. "Everyone ranks once" keeps it fair.
