@@ -48,3 +48,6 @@ Click a player in the lobby to remove them.
 - **No repeats:** the deck keeps its place between games and restarts (saved in `deck-state.json`). A card only comes back after the whole deck has been played, and the most recently played cards go to the bottom of the next shuffle. Delete `deck-state.json` to start the deck fresh.
 - Add your own family inside jokes to `topics.js` (one quoted line each), then restart the game. New cards join the unplayed part of the deck.
 - Different port? Run `PORT=4000 node server.js`. If the QR shows the wrong address, run `HOST_IP=192.168.1.20 node server.js` with your Mac's Wi-Fi IP.
+
+## License
+[MIT](LICENSE)
