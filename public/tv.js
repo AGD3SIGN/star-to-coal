@@ -180,7 +180,7 @@ function buildLobby() {
     </div>
     <div class="lobby-right">
       <div class="guest-head"><h2>The guest list</h2><span class="eyebrow" id="pcount"></span></div>
-      <div class="tree" id="guests"><svg class="tree-art" id="treeArt" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="tree" id="guests">
         <svg class="tree-star" viewBox="0 0 40 40" aria-hidden="true"><path d="${starPath(20, 21, 19)}" fill="url(#seal1)"/></svg></div>
     </div>
   </section>`;
@@ -195,7 +195,6 @@ function buildLobby() {
     const idx = opts.findIndex(o => o[0] === S.settings[key]);
     Net.send('settings', { key, value: opts[(idx + 1) % opts.length][0] });
   });
-  treeRows = 0;
   $('guests').addEventListener('click', e => {
     const el = e.target.closest('.orn[data-id]');
     if (!el) return;
@@ -221,62 +220,38 @@ function updateLobby() {
   paintTree();
 }
 
-// The guest list is a Christmas tree: each guest hangs as an ornament, filling from the top.
-// Row r holds r + 1 ornaments, and the tree grows a row whenever it fills up.
-function treeLayout(n) {
+// The guest list is a Christmas tree: each guest hangs on it as a glass ornament.
+// Row r has r + 1 places. The tree always looks evenly dressed because each new guest takes the place
+// farthest from everyone already there; when it's full, a row is added and the ornaments shrink to suit.
+function treeLayout(n, t) {
   let k = 4;
   while (k * (k + 1) / 2 < n) k++;
-  // The tree widens a fixed amount per row, so every row of ornaments keeps a margin to the edge,
-  // and the base sits below the last row's names.
-  const apex = 5, step = Math.min(15, 70 / (k + 0.2));
-  const dx = Math.min(14, 76 / (k + 0.4));
-  const rowY = r => apex + (r + 1.2) * step;
-  const slope = 0.66 * dx / step;
-  const base = rowY(k - 1) + 17;
+  const H = t.base - t.top, first = t.top + H * 0.13, last = t.base - H * (k <= 4 ? 0.17 : 0.13);
+  const step = (last - first) / (k - 1);
   const slots = [];
-  for (let r = 0; r < k; r++) for (let j = 0; j <= r; j++) slots.push({ r, x: 50 + (j - r / 2) * dx, y: rowY(r) });
-  return { k, dx, rowY, slots, apex, base, slope };
+  for (let r = 0; r < k; r++) {
+    const y = first + r * step, dx = r ? 2 * t.widthAt(y + step * 0.45) * 0.8 / r : 0;
+    for (let j = 0; j <= r; j++) slots.push({ x: t.cx + (j - r / 2) * Math.min(dx, t.half * 0.62), y: y + (r > 1 ? Math.sin(Math.PI * j / r) * step * 0.16 : 0) });
+  }
+  const order = [slots.splice(4, 1)[0]]; // the middle of the third row
+  while (slots.length) {
+    let best = 0, far = -1;
+    slots.forEach((s, i) => { const d = Math.min(...order.map(o => Math.hypot(o.x - s.x, o.y - s.y))); if (d > far + 0.01) { far = d; best = i; } });
+    order.push(slots.splice(best, 1)[0]);
+  }
+  return { slots: order, size: Math.min(step / 4, t.half * 0.1) };
 }
 
-let treeRows = 0;
 function paintTree() {
   const box = $('guests');
   const n = S.players.length;
-  const { k, dx, rowY, slots, apex, base, slope } = treeLayout(n);
-  box.style.setProperty('--orn', k <= 4 ? '1.45rem' : k === 5 ? '1.2rem' : k === 6 ? '1rem' : '0.82rem');
-
-  if (treeRows !== k) {
-    treeRows = k;
-    // garland swags between neighbours on each row, a gold outline and a small trunk
-    const widthAt = y => slope * (y - apex);
-    const half = Math.min(48, widthAt(base));
-    const d = `M50 ${apex} L${50 - half} ${base} L${50 + half} ${base} Z`;
-    let swags = '';
-    for (let r = 1; r < k; r++) {
-      const y = rowY(r) - 0.5;
-      const w = Math.min((r / 2 + 0.55) * dx, widthAt(y) - 2.5);
-      const xs = [50 - w, ...Array.from({ length: r + 1 }, (_, j) => 50 + (j - r / 2) * dx), 50 + w];
-      swags += `M${xs[0]} ${y - 1} `;
-      for (let j = 1; j < xs.length; j++) {
-        const end = j === xs.length - 1 ? y - 1 : y;
-        swags += `Q${(xs[j - 1] + xs[j]) / 2} ${y + 2.6} ${xs[j]} ${end} `;
-      }
-    }
-    $('treeArt').innerHTML = `<path class="outline" d="${d}"/><path class="garland" d="${swags}"/>
-      <path class="topline" d="M50 ${apex + 2} L50 ${rowY(0)}"/>
-      <rect class="trunk" x="47" y="${base}" width="6" height="5"/>`;
-    box.querySelectorAll('.orn.empty').forEach(el => el.remove());
-  }
-
-  // empty hooks show the shape of the tree before anyone arrives
-  box.querySelectorAll('.orn.empty').forEach(el => el.remove());
-  slots.slice(n).forEach(sl => {
-    const el = document.createElement('div');
-    el.className = 'orn empty';
-    el.style.left = sl.x + '%'; el.style.top = sl.y + '%';
-    el.innerHTML = `<span class="thread"></span><span class="hook"></span>`;
-    box.appendChild(el);
-  });
+  const t = FirTree.mount(box);
+  if (!t) return;
+  const { slots, size } = treeLayout(n, t);
+  box.style.setProperty('--orn', size.toFixed(2) + 'px');
+  box.style.setProperty('--sprig', `url(${FirTree.sprig()})`);
+  const star = box.querySelector('.tree-star');
+  star.style.top = t.top + 'px';
 
   const ids = new Set(S.players.map(p => p.id));
   box.querySelectorAll('.orn[data-id]').forEach(el => { if (!ids.has(el.dataset.id)) el.remove(); });
@@ -297,15 +272,18 @@ function paintTree() {
         setTimeout(() => FX.fromEl(el.querySelector('.mono'), FX.glint, 4, 36), 700);
       }
     }
-    el.style.left = sl.x + '%';
-    el.style.top = sl.y + '%';
+    el.style.left = sl.x.toFixed(1) + 'px';
+    el.style.top = sl.y.toFixed(1) + 'px';
+    el.style.zIndex = 1000 - Math.round(sl.y); // higher ones in front, so a name tag is never covered by the sprig below it
     el.classList.toggle('off', !p.online);
     el.title = (S.vip === p.id ? 'Host phone. ' : '') + `Click to remove ${p.name}`;
-    const html = `<span class="thread"></span><span class="bob"><span class="cap"></span>${avatarHTML(p)}${S.vip === p.id ? `<svg class="host-mark" viewBox="0 0 40 40"><path d="${starPath(20, 21, 18)}" fill="url(#seal1)"/></svg>` : ''}<span class="nm">${esc(p.name)}</span></span>`;
+    const html = `<span class="sprig"></span><span class="bob"><span class="thread"></span><span class="cap"></span>${avatarHTML(p)}${S.vip === p.id ? `<svg class="host-mark" viewBox="0 0 40 40"><path d="${starPath(20, 21, 18)}" fill="url(#seal1)"/></svg>` : ''}<span class="nm">${esc(p.name)}</span></span>`;
     if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
   });
   box.classList.toggle('bare', !n);
 }
+
+addEventListener('resize', () => { if (S?.phase === 'lobby' && $('guests')) paintTree(); });
 
 // ---------------------------------------------------------------- round
 

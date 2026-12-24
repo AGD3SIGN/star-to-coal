@@ -272,36 +272,41 @@ body.tv { overflow: hidden; height: 100vh; }
 .hits .faces .mono { font-size: 0.78rem; }
 .reveal .summary { margin-top: auto; min-height: 3.6rem; padding: 0 18rem; flex-wrap: wrap; }
 
-/* ---------- the guest tree ---------- */
-.tree { position: relative; flex: 1; min-height: 30rem; margin-top: 0.4rem; }
-.tree-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.tree-art path, .tree-art rect { vector-effect: non-scaling-stroke; fill: none; }
-.tree-art .outline { stroke: var(--gold-line); stroke-width: 1; fill: rgba(20, 58, 46, 0.35); }
-.tree-art .garland { stroke: var(--gold); stroke-width: 1.2; stroke-dasharray: 1 5; stroke-linecap: round; opacity: 0.8; }
-.tree-art .topline { stroke: var(--gold-line); stroke-width: 1; }
-.tree-art .trunk { stroke: var(--gold-line); stroke-width: 1; fill: rgba(6, 20, 15, 0.5); }
-.tree-star { position: absolute; left: 50%; top: 5%; width: 4.4rem; height: 4.4rem; transform: translate(-50%, -58%); filter: drop-shadow(0 0 1.4rem rgba(241, 220, 160, 0.55)); animation: twinkle 4s ease-in-out infinite; }
-@keyframes twinkle { 0%, 100% { filter: drop-shadow(0 0 1rem rgba(241, 220, 160, 0.4)); } 50% { filter: drop-shadow(0 0 2rem rgba(241, 220, 160, 0.8)); } }
-.orn { position: absolute; width: 0; display: flex; flex-direction: column; align-items: center; font-size: var(--orn); cursor: pointer;
+/* ---------- the guest tree (painted by tree.js) ---------- */
+.lobby-right .guest-head { margin-bottom: 0; }
+.tree { position: relative; flex: 1; min-height: 30rem; isolation: isolate; }
+.tree-art, .tree-lights { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tree-lights { will-change: opacity; animation: lights 5.2s ease-in-out infinite; }
+.tree-lights.b { animation-delay: -2.6s; }
+@keyframes lights { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.tree-star { position: absolute; left: 50%; width: 4.6rem; height: 4.6rem; transform: translate(-50%, -62%); filter: drop-shadow(0 0 1.1rem rgba(255, 214, 130, 0.75)); z-index: 2; }
+.tree::before { content: ""; position: absolute; left: 50%; top: 10%; width: 22rem; height: 22rem; transform: translate(-50%, -52%); background: radial-gradient(circle, rgba(255, 214, 130, 0.26), rgba(255, 190, 90, 0.08) 40%, transparent 68%); pointer-events: none; z-index: 1; animation: lights 6.5s ease-in-out infinite; }
+.orn { position: absolute; width: 0; display: flex; flex-direction: column; align-items: center; font-size: var(--orn); cursor: pointer; z-index: 3;
   transition: left 1.1s var(--ease), top 1.1s var(--ease), opacity 0.5s; }
-.orn .thread { width: 1px; height: 1.1em; background: linear-gradient(var(--gold), var(--gold-line)); }
-.orn .bob { display: flex; flex-direction: column; align-items: center; transform-origin: 50% -1.1em; animation: swing var(--sw, 3.6s) ease-in-out infinite; animation-delay: var(--sd, 0s); position: relative; }
-.orn .cap { width: 0.55em; height: 0.32em; margin-bottom: -0.08em; border-radius: 0.08em 0.08em 0 0; background: var(--foil); position: relative; z-index: 1; }
-.orn .mono { font-size: 1em; }
-.orn .nm { margin-top: 0.35em; padding: 0.05em 0.5em 0.1em; border-radius: 1em; background: rgba(6, 20, 15, 0.78); font-family: var(--serif); font-size: 0.74em; white-space: nowrap; color: var(--ivory); }
-.orn .host-mark { position: absolute; top: 0.05em; right: -0.55em; width: 0.6em; height: 0.6em; }
-.orn.off { opacity: 0.4; }
-.orn:hover .mono { box-shadow: 0 0 0 0.06em var(--ember), 0 0 0 0.16em rgba(6, 20, 15, 0.9), 0 0.25em 0.6em rgba(0, 0, 0, 0.45); }
+.orn .sprig { position: absolute; top: -0.62em; left: -1.3em; width: 2.6em; height: 1.3em; background: var(--sprig) center / 100% 100% no-repeat; z-index: 2; pointer-events: none; }
+.orn .thread { width: 0.07em; height: 0.55em; background: linear-gradient(#8a6a22, #f1dca0 60%, #a07a2a); }
+.orn .bob { display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; animation: swing var(--sw, 3.6s) ease-in-out infinite; animation-delay: var(--sd, 0s); position: relative; }
+.orn .cap { width: 0.62em; height: 0.36em; margin-bottom: -0.1em; border-radius: 0.1em 0.1em 0 0; position: relative; z-index: 1;
+  background: linear-gradient(90deg, #7a5a1c, #f3dfa2 35%, #c39a45 60%, #6d4f17); box-shadow: inset 0 -0.06em 0 rgba(60, 40, 8, 0.5); }
+/* blown glass: a deep edge, a window highlight up top, and warm light bounced in from below */
+.orn .mono { font-size: 1em; overflow: hidden; box-shadow: 0 0 0 0.05em rgba(241, 220, 160, 0.35), 0 0.3em 0.7em rgba(0, 0, 0, 0.6);
+  background: radial-gradient(circle at 34% 26%, color-mix(in srgb, var(--c) 58%, #fff) 0%, var(--c) 36%, color-mix(in srgb, var(--c) 45%, #000) 82%, color-mix(in srgb, var(--c) 70%, #000) 100%); }
+.orn .mono::before { content: ""; position: absolute; inset: 0; border-radius: 50%; z-index: 1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 19% 11% at 31% 17%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.25) 60%, transparent 100%),
+    radial-gradient(ellipse 60% 26% at 62% 97%, rgba(255, 190, 100, 0.38), transparent 100%); }
+.orn .mono::after, .orn .mono.has-photo::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: inset -0.12em -0.18em 0.45em rgba(0, 0, 0, 0.55), inset 0.06em 0.08em 0.22em rgba(255, 255, 255, 0.28); }
+.orn .nm { margin-top: 0.3em; padding: 0.06em 0.5em 0.12em; max-width: 5.7em; overflow: hidden; text-overflow: ellipsis; border-radius: 0.14em; background: linear-gradient(#f6eddb, #e3d3b4); box-shadow: 0 0.1em 0.3em rgba(0, 0, 0, 0.55);
+  font-family: var(--serif); font-size: 0.8em; white-space: nowrap; color: var(--ink); }
+.orn .host-mark { position: absolute; top: 0.72em; left: calc(50% + 0.62em); width: 0.8em; height: 0.8em; z-index: 2; filter: drop-shadow(0 0.05em 0.1em rgba(0, 0, 0, 0.6)); }
+.orn.off { opacity: 0.45; }
+.orn:hover .mono { box-shadow: 0 0 0 0.09em var(--ember), 0 0.3em 0.7em rgba(0, 0, 0, 0.6); }
 .orn.new .bob { animation: hangOn 1.3s var(--ease) both, swing var(--sw, 3.6s) ease-in-out 1.3s infinite; }
-.orn.new .thread { animation: thread 0.6s var(--ease) both; transform-origin: top; }
-.orn.empty { cursor: default; }
-.orn.empty .thread { opacity: 0.35; }
-.orn.empty .hook { width: 2.5em; height: 2.5em; border-radius: 50%; border: 1px dashed rgba(201, 165, 90, 0.28); }
 @keyframes swing { 0%, 100% { transform: rotate(-2.2deg); } 50% { transform: rotate(2.2deg); } }
 @keyframes hangOn { 0% { opacity: 0; transform: translateY(-3em) rotate(0); } 55% { opacity: 1; transform: translateY(0.25em) rotate(6deg); } 75% { transform: translateY(0) rotate(-4deg); } 100% { transform: rotate(-2.2deg); } }
-@keyframes thread { from { transform: scaleY(0); } to { transform: none; } }
-.tree.bare::after { content: "Waiting for the first guest…"; position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-family: var(--serif); font-style: italic; color: var(--muted); font-size: 1.5rem; }
-@media (prefers-reduced-motion: reduce) { .orn .bob, .tree-star { animation: none; } }
+.tree.bare::after { content: "Waiting for the first guest…"; position: absolute; left: 0; right: 0; top: 48%; z-index: 3; text-align: center; font-family: var(--serif); font-style: italic; color: var(--ivory); text-shadow: 0 0 0.6em #000, 0 0 0.3em #000; font-size: 1.7rem; }
+@media (prefers-reduced-motion: reduce) { .orn .bob, .orn.new .bob, .tree-lights, .tree::before { animation: none; } }
 
 /* ---------- envelope deal ---------- */
 .round .cards { position: relative; }
