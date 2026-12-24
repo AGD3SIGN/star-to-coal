@@ -32,7 +32,7 @@ function initials(name) {
 
 const SETTING_VALUES = {
   mode: ['ffa', 'coop'],
-  rounds: ['once', 'twice', 3, 5, 10],
+  rounds: [1, 2, 3, 5, 10],
   timer: [0, 45, 90],
   deck: ['christmas', 'mix', 'everyday'],
 };
@@ -59,12 +59,13 @@ const conns = new Set();   // open event streams: { res, role, pid }
 
 const game = {
   phase: 'lobby', // lobby | round | reveal | leaderboard | final
-  settings: { mode: 'ffa', rounds: 'once', timer: 0, deck: 'christmas' },
+  settings: { mode: 'ffa', rounds: 1, timer: 0, deck: 'christmas' },
   vip: null,      // the player whose phone also gets host buttons
   hosted: false,  // someone is running the screen without playing, so no player gets host buttons
-  roundNum: 0,
-  totalRounds: 0,
-  rankerCursor: 0,
+  roundNum: 0,           // turns played so far, across all rounds
+  cycle: 0,              // the round we're in, as shown to players
+  ranked: new Set(),     // who has had their turn as Ranker this round
+  deferred: new Set(),   // who was skipped once this round
   round: null,
   reveal: null,
   coop: { family: 0, scrooge: 0, prevFamily: 0, prevScrooge: 0 },
@@ -182,7 +183,9 @@ function publicState() {
     settings: game.settings,
     vip: game.hosted ? null : game.vip,
     roundNum: game.roundNum,
-    totalRounds: game.totalRounds,
+    cycle: game.cycle, cycles: game.settings.rounds,
+    turn: order.length - waiting().length, turns: order.length,
+    roundOver: !waiting().length, last: isLastTurn(),
     joinUrl: JOIN_URL,
     serverNow: Date.now(),
     colors: COLORS,
@@ -238,20 +241,23 @@ function push(c, pub = publicState()) {
 
 // ---------------------------------------------------------------- game flow
 
-function roundsFor(n) {
-  const r = game.settings.rounds;
-  return r === 'once' ? n : r === 'twice' ? n * 2 : r;
-}
+// A round is once around the room: everyone ranks once while everyone else guesses. Each Ranker's go is a turn.
+// `ranked` holds who has had their turn this round; `deferred` holds who was skipped and will be asked again at the end of it.
+const waiting = () => order.filter(id => !game.ranked.has(id));
+const isLastTurn = () => game.cycle >= game.settings.rounds && !waiting().length;
 
 function nextRanker() {
-  const n = order.length;
-  for (let k = 0; k < n; k++) {
-    const idx = (game.rankerCursor + k) % n;
-    if (isOnline(order[idx])) { game.rankerCursor = idx + 1; return order[idx]; }
-  }
-  const id = order[game.rankerCursor % n];
-  game.rankerCursor++;
+  if (!waiting().length) { game.cycle++; game.ranked.clear(); game.deferred.clear(); }
+  const w = waiting();
+  // A sleeping phone or a skipped guest goes to the back of the round, never out of it.
+  const id = w.find(x => isOnline(x) && !game.deferred.has(x)) || w.find(isOnline) || w.find(x => !game.deferred.has(x)) || w[0];
+  game.ranked.add(id);
   return id;
+}
+
+function nextTurn() {
+  if (isLastTurn()) { clearTimers(); game.phase = 'final'; }
+  else startRound();
 }
 
 function startRound() {
@@ -273,8 +279,9 @@ function clearTimers() {
   clearTimeout(autoTimer); clearTimeout(deadlineTimer); clearTimeout(revealFallback);
 }
 
+// Everyone who has joined gets to guess, even if their phone has gone to sleep. The host can reveal early if someone has left.
 function everyoneIn(r) {
-  const guessers = order.filter(id => id !== r.rankerId && isOnline(id));
+  const guessers = order.filter(id => id !== r.rankerId);
   return !!r.truth && guessers.length > 0 && guessers.every(id => r.guesses[id]);
 }
 
@@ -364,7 +371,7 @@ function removePlayer(id) {
   const r = game.round;
   if (r) {
     delete r.guesses[id];
-    if (game.phase === 'round' && r.rankerId === id) { game.roundNum--; startRound(); return; }
+    if (game.phase === 'round' && r.rankerId === id) { game.roundNum--; nextTurn(); return; }
   }
   checkAutoReveal();
 }
@@ -393,9 +400,6 @@ function act(from, a) {
       players.set(id, p);
       order.push(id);
       if (!game.vip) game.vip = id;
-      if (game.phase !== 'lobby' && game.phase !== 'final' && ['once', 'twice'].includes(game.settings.rounds)) {
-        game.totalRounds += game.settings.rounds === 'once' ? 1 : 2; // late joiners get their turn(s) to rank
-      }
       return { ok: true, pid: id };
     }
 
@@ -441,8 +445,9 @@ function act(from, a) {
       if (order.length < 2) return fail('Need at least 2 players');
       resetScores();
       game.roundNum = 0;
-      game.rankerCursor = 0;
-      game.totalRounds = roundsFor(order.length);
+      game.cycle = 1;
+      game.ranked.clear();
+      game.deferred.clear();
       ensureDeck();
       startRound();
       return { ok: true };
@@ -530,16 +535,17 @@ function act(from, a) {
     case 'skipRanker':
       if (!isHost) return fail('Only the host can do that');
       if (game.phase !== 'round') return fail('Not in a round');
+      // Back to the end of this round, unless they've been skipped already or there's nobody left to go before them.
+      if (!game.deferred.has(r.rankerId) && waiting().length) { game.deferred.add(r.rankerId); game.ranked.delete(r.rankerId); }
       game.roundNum--;
-      startRound();
+      nextTurn();
       return { ok: true };
 
     case 'next':
       if (!isHost) return fail('Only the host can do that');
       if (game.phase === 'reveal') { if (r) r.revealed = true; game.phase = 'leaderboard'; }
       else if (game.phase === 'leaderboard') {
-        if (game.roundNum >= game.totalRounds) game.phase = 'final';
-        else startRound();
+        nextTurn();
       } else return fail('Nothing to advance');
       return { ok: true };
 

@@ -36,16 +36,18 @@ If a phone never loads the page:
 
 Keep the game's window open while you play. Close it (or press Ctrl+C) to quit.
 
+Warm firelight flickers along the bottom of the TV screen, which looks especially good on a TV above a fireplace.
+
 ## Modes
 - **Every player for themselves:** 1 point per card in the right spot, +3 bonus for a perfect 5/5 (8 total). The Ranker doesn't score that round. "Everyone ranks once" keeps it fair.
 - **The family vs. Scrooge (co-op):** everyone votes on their phone. For each card, the family's most popular answer counts. Right spots score for the Family, misses score for Scrooge. Individual accuracy is still tracked, so the finale names the sharpest player.
 
 ## Settings (lobby)
-- **Length:** everyone ranks once or twice, or 3/5/10 rounds. Late joiners get added to the rotation.
+- **Length:** 1, 2, 3, 5 or 10 rounds. A round is once around the room: everyone gets a turn as the Ranker while everyone else guesses, and only then does the next round start. Late joiners get a turn in the current round. If someone's phone is asleep or they're skipped, their turn moves to the end of the round.
 - **Guess timer:** off, 45 s or 90 s (it starts when the Ranker locks in).
 - **Topics:** Christmas (the default), Christmas & everyday, or everyday.
 
-The round reveals automatically once the Ranker and every connected player have locked in. Use **Reveal now** if someone wandered off to check the ham.
+The turn reveals automatically once the Ranker and everyone else have locked in, including anyone whose phone has gone to sleep. Use **Reveal now** if someone wandered off to check the ham, and remove anyone who has left for good.
 
 ## TV keyboard shortcuts
 | Key | Action |
@@ -59,7 +61,7 @@ Click a player in the lobby to remove them.
 ## Tips
 - If a phone falls asleep or refreshes, it rejoins automatically as the same player.
 - The Ranker can **swap** up to 2 cards they don't like.
-- **Write-in cards:** the deck has 15 "create your own" cards, so one comes up about every three rounds (change `WRITE_IN_COPIES` in `server.js`). When the Ranker draws one, all five cards stay face down on the TV and every phone while the Ranker writes any topic on their phone. Once it's written, the cards turn over. (With no write-in, the cards turn over as soon as they're dealt.) Everyone who places it right gets **+2 bonus points** (in co-op, the family gets the 2).
+- **Write-in cards:** the deck has 15 "create your own" cards, so one comes up about every three turns (change `WRITE_IN_COPIES` in `server.js`). When the Ranker draws one, all five cards stay face down on the TV and every phone while the Ranker writes any topic on their phone. Once it's written, the cards turn over. (With no write-in, the cards turn over as soon as they're dealt.) Everyone who places it right gets **+2 bonus points** (in co-op, the family gets the 2).
 - **No repeats:** the deck keeps its place between games and restarts (saved in `deck-state.json`). A card only comes back after the whole deck has been played, and the most recently played cards go to the bottom of the next shuffle. Delete `deck-state.json` to start the deck fresh.
 - Add your own family inside jokes to `topics.js` (one quoted line each), then restart the game. New cards join the unplayed part of the deck.
 - Different port? On a Mac, run `PORT=4000 node server.js`. On Windows, run `$env:PORT=4000; node server.js` in PowerShell.

@@ -129,7 +129,7 @@ function renderHostbar() {
     b.push(`<button class="btn primary" data-act="next">Standings</button>`);
   } else if (S.phase === 'leaderboard') {
     b.push(`<button class="btn" data-act="endGame">End game</button>`);
-    b.push(`<button class="btn primary" data-act="next">${S.roundNum >= S.totalRounds ? 'Final results' : 'Next round'}</button>`);
+    b.push(`<button class="btn primary" data-act="next">${nextLabel()}</button>`);
   } else if (S.phase === 'final') {
     b.push(`<button class="btn primary" data-act="playAgain">Play again</button>`);
   }
@@ -146,7 +146,7 @@ hostbar.addEventListener('click', e => {
   if (act === 'mute') { Sfx.toggle(); renderHostbar(); return; }
   if (act === 'full') { document.fullscreenElement ? document.exitFullscreen() : fullscreen(); return; }
   if (act === 'endGame' && !confirm('End the game now and show the final results?')) return;
-  if (act === 'skipRanker' && !confirm('Skip this Ranker and deal a new round?')) return;
+  if (act === 'skipRanker' && !confirm(`Skip ${P(S.round.rankerId)?.name} for now? If others still have to rank, they'll be asked again at the end of this round.`)) return;
   Net.send(act);
 });
 
@@ -215,7 +215,7 @@ function updateLobby() {
   const n = S.players.length;
   $('pcount').textContent = n ? `${n} ${n === 1 ? 'guest' : 'guests'}` : '';
   $('startBtn').disabled = n < 2;
-  $('startNote').textContent = n < 2 ? 'Two or more players needed' : s.rounds === 'once' ? `${n} rounds, about ${Math.max(5, Math.round(n * 1.6))} minutes` : '';
+  $('startNote').textContent = n < 2 ? 'Two or more players needed' : lengthNote();
 
   paintTree();
 }
@@ -292,7 +292,7 @@ let timerInt = null;
 function topbar(right = '') {
   const rk = P(S.round?.rankerId || S.reveal?.rankerId);
   return `<div class="topbar">
-    <div class="roundno">Round<b>${S.roundNum}</b>of ${S.totalRounds}</div>
+    <div class="roundno">Round<b>${S.cycle}</b>of ${S.cycles}<div class="turnno">Turn ${S.turn} of ${S.turns}</div></div>
     <div class="ranker">${avatarHTML(rk, 'lg')}<div><div class="eyebrow">Ranked by</div><div class="rname">${esc(rk?.name || '')}</div></div><span class="state" id="rstate"></span></div>
     <div class="right">${right}</div>
   </div>`;
@@ -504,6 +504,12 @@ async function stampSeal() {
   st.classList.add('sealed-in');
 }
 
+// Everyone awake has guessed, so say who the game is still waiting for.
+function missedGuess() {
+  const r = S.round, left = S.players.filter(p => p.id !== r.rankerId && !r.lockedIds.includes(p.id));
+  return r.rankerLocked && left.length && left.every(p => !p.online) ? `Waiting for ${left.length > 3 ? `${left.length} people` : left.map(p => p.name).join(' and ')} to wake their phone and guess` : '';
+}
+
 function updateRound(quiet = false) {
   const r = S.round;
   const st = $('rstate');
@@ -516,7 +522,7 @@ function updateRound(quiet = false) {
 
   settleCards();
   const writing = dealDone && facesHidden(r);
-  if (!r.rankerLocked) st.textContent = writing ? 'is writing…' : 'is ranking…';
+  if (!r.rankerLocked) st.textContent = P(r.rankerId)?.online === false ? 'wake your phone, it\'s your turn' : writing ? 'is writing…' : 'is ranking…';
   // an edit to a write-in that is already face up inks in where it lies
   const wiT = r.topics.find(t => t.writeIn && !t.hidden);
   const wiEl = wiT && document.querySelector(`.round [data-card="${wiT.id}"]:not(.facedown)`);
@@ -529,7 +535,7 @@ function updateRound(quiet = false) {
   const hint = document.querySelector('.guessers .hint');
   if (hint) hint.textContent = writing
     ? `Waiting for ${P(r.rankerId)?.name || 'the Ranker'} to write the card`
-    : 'Make your guess in secret on your phone';
+    : missedGuess() || 'Make your guess in secret on your phone';
 
   const guessers = S.players.filter(p => p.id !== r.rankerId);
   const locked = new Set(r.lockedIds);
@@ -757,10 +763,10 @@ async function buildBoard(id) {
   const before = sortBy(ps, 'prevScore'), after = sortBy(ps, 'score');
   const placeB = placesBy(ps, 'prevScore'), placeA = placesBy(ps, 'score');
   const cols = ps.length > 20 ? 3 : ps.length > 9 ? 2 : 1;
-  const last = S.roundNum >= S.totalRounds;
+  const last = S.last;
   app.innerHTML = `
   <section class="screen board">
-    <div class="title"><div class="eyebrow">${last ? 'After the final round' : `After round ${S.roundNum} of ${S.totalRounds}`}</div><h1>The standings</h1></div>
+    <div class="title"><div class="eyebrow">${last ? 'After the final round' : S.roundOver ? `End of round ${S.cycle} of ${S.cycles}` : `Round ${S.cycle} of ${S.cycles} · ${S.turn} of ${S.turns} have ranked`}</div><h1>The standings</h1></div>
     ${rowsHTML(before, placeB, cols)}
     <div class="callouts" id="callouts"></div>
   </section>`;
@@ -850,11 +856,11 @@ async function buildCoopBoard(id) {
   const ps = S.players;
   const elves = sortBy(ps, 'score').slice(0, 8);
   const pct = (f, s) => (f + s ? (f / (f + s)) * 100 : 50);
-  const last = S.roundNum >= S.totalRounds;
+  const last = S.last;
   const cols = elves.length > 4 ? 2 : 1;
   app.innerHTML = `
   <section class="screen board">
-    <div class="title"><div class="eyebrow">${last ? 'After the final round' : `After round ${S.roundNum} of ${S.totalRounds}`}</div><h1>The family vs. Scrooge</h1></div>
+    <div class="title"><div class="eyebrow">${last ? 'After the final round' : S.roundOver ? `End of round ${S.cycle} of ${S.cycles}` : `Round ${S.cycle} of ${S.cycles} · ${S.turn} of ${S.turns} have ranked`}</div><h1>The family vs. Scrooge</h1></div>
     <div class="scale">
       <div class="side fam"><div class="eyebrow">The family</div><div class="num" id="fnum">${c.prevFamily}</div></div>
       <div class="track"><span class="center"></span><span class="marker" id="marker" style="left:${100 - pct(c.prevFamily, c.prevScrooge)}%">${ICON_STAR}</span></div>
@@ -949,6 +955,7 @@ async function buildCoopFinal(id) {
 // ---------------------------------------------------------------- start (after everything above is defined)
 
 FX.init();
+Hearth.init();
 Net.connect('tv', st => {
   S = st;
   try { render(); } catch (err) { console.error(err); screenKey = ''; } // a bad frame never freezes the TV

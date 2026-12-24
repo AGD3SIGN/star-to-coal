@@ -77,7 +77,7 @@ const FirTree = (() => {
       stops.forEach(([o, c]) => gr.addColorStop(o, c));
       g.fillStyle = gr; g.beginPath(); g.arc(0, 0, a, 0, TAU); g.fill(); g.restore();
     };
-    blob(s.cx, fy + ry * 0.4, s.half * 1.12, ry * 2, [[0, 'rgba(0,0,0,.6)'], [0.6, 'rgba(0,0,0,.35)'], [1, 'rgba(0,0,0,0)']]);
+    blob(s.cx, fy + ry * 0.4, s.half * 1.12, ry * 0.9, [[0, 'rgba(0,0,0,.6)'], [0.6, 'rgba(0,0,0,.35)'], [1, 'rgba(0,0,0,0)']]);
     const skirt = new Path2D(), folds = 15;
     skirt.moveTo(s.cx - rx * 0.16, fy - ry * 1.9);
     skirt.quadraticCurveTo(s.cx - rx * 0.6, fy - ry * 1.1, s.cx - rx, fy);

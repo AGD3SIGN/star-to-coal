@@ -136,11 +136,18 @@ const ordinal = n => {
 
 const SETTING_OPTS = {
   mode: [['ffa', 'Every player for themselves'], ['coop', 'The family vs. Scrooge']],
-  rounds: [['once', 'Everyone ranks once'], ['twice', 'Everyone ranks twice'], [3, '3 rounds'], [5, '5 rounds'], [10, '10 rounds']],
+  rounds: [[1, '1 round'], [2, '2 rounds'], [3, '3 rounds'], [5, '5 rounds'], [10, '10 rounds']],
   timer: [[0, 'No timer'], [45, '45 seconds to guess'], [90, '90 seconds to guess']],
   deck: [['christmas', 'Christmas'], ['mix', 'Christmas & everyday'], ['everyday', 'Everyday']],
 };
 const settingLabel = (key, val) => (SETTING_OPTS[key].find(o => o[0] === val) || [, String(val)])[1];
+
+// A round is once around the room. "Next turn" until everyone has ranked, then the next round.
+const nextLabel = () => S.last ? 'Final results' : S.roundOver ? `Start round ${S.cycle + 1}` : 'Next turn';
+const lengthNote = () => {
+  const n = S.players.length, r = S.settings.rounds, turns = n * r;
+  return `${r === 1 ? 'Everyone ranks once' : `${r} rounds, everyone ranks once in each`}: ${turns} turns, about ${Math.max(5, Math.round(turns * 1.6))} minutes`;
+};
 
 const MODE_BLURB = {
   ffa: 'Everyone guesses on their own phone. One point for each card in the right place, three more for a perfect five.',

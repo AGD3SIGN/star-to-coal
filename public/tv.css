@@ -363,17 +363,16 @@ body.tv { overflow: hidden; height: 100vh; }
 .frame.family .mono { font-size: 2.6rem; }
 @keyframes hang { 0% { opacity: 0; transform: translateY(-30vh) rotate(-4deg); } 60% { opacity: 1; transform: translateY(0.8rem) rotate(1.6deg); } 80% { transform: rotate(-0.6deg); } 100% { transform: none; } }
 
-/* ---------- fireside glow: warm light from just off screen, flickering out of step ---------- */
-#hearth { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
-#hearth i { will-change: opacity; }
-#hearth i { position: absolute; inset: 0; }
-#hearth i:nth-child(1) { background: radial-gradient(ellipse 55% 30% at 50% 112%, rgba(255, 140, 60, 0.42), rgba(255, 110, 40, 0.12) 45%, transparent 72%); animation: flicker1 2.7s ease-in-out infinite; }
-#hearth i:nth-child(2) { background: radial-gradient(ellipse 32% 48% at -4% 100%, rgba(255, 120, 50, 0.34), transparent 70%); animation: flicker2 3.9s ease-in-out infinite; }
-#hearth i:nth-child(3) { background: radial-gradient(ellipse 32% 48% at 104% 100%, rgba(255, 150, 70, 0.3), transparent 70%); animation: flicker3 3.3s ease-in-out infinite; }
-@keyframes flicker1 { 0%, 100% { opacity: 0.85; } 18% { opacity: 1; } 33% { opacity: 0.7; } 52% { opacity: 0.95; } 70% { opacity: 0.78; } 86% { opacity: 1; } }
-@keyframes flicker2 { 0%, 100% { opacity: 0.7; } 25% { opacity: 1; } 45% { opacity: 0.8; } 63% { opacity: 0.95; } 80% { opacity: 0.65; } }
-@keyframes flicker3 { 0%, 100% { opacity: 0.9; } 22% { opacity: 0.65; } 48% { opacity: 1; } 71% { opacity: 0.75; } }
-@media (prefers-reduced-motion: reduce) { #hearth i { animation: none; } }
+/* ---------- the hearth: firelight from just below the screen (moved by fire.js), behind everything else ---------- */
+#hearth { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+#hearth i { position: absolute; inset: 0; transform-origin: 50% 100%; will-change: opacity, transform; }
+#hearth .base { background:
+  radial-gradient(ellipse 95% 46% at 50% 106%, rgba(255, 150, 62, 0.62), rgba(244, 110, 36, 0.36) 32%, rgba(214, 74, 22, 0.14) 62%, transparent 86%),
+  linear-gradient(to top, rgba(255, 140, 56, 0.24), transparent 26%); }
+#hearth .left { background: radial-gradient(ellipse 40% 62% at 8% 104%, rgba(255, 132, 46, 0.5), rgba(232, 88, 26, 0.2) 45%, transparent 76%); transform-origin: 8% 100%; }
+#hearth .mid { background: radial-gradient(ellipse 44% 44% at 50% 105%, rgba(255, 170, 84, 0.42), rgba(246, 116, 40, 0.16) 48%, transparent 78%); }
+#hearth .right { background: radial-gradient(ellipse 40% 62% at 92% 104%, rgba(255, 132, 46, 0.5), rgba(232, 88, 26, 0.2) 45%, transparent 76%); transform-origin: 92% 100%; }
+
 .stamp::before { content: ""; position: absolute; left: 50%; top: 45%; width: 30rem; height: 26rem; transform: translate(-50%, -50%); z-index: -1;
   background: radial-gradient(ellipse at center, rgba(6, 20, 15, 0.82), rgba(6, 20, 15, 0.5) 45%, transparent 70%); animation: fadeIn 0.3s both; }
 
@@ -398,3 +397,9 @@ body.tv { overflow: hidden; height: 100vh; }
 
 /* texture is baked once into a small bitmap (see bakeGrain in tv.js) instead of being recalculated on every repaint */
 body::after { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45) 100%), var(--grain-light, none); }
+
+.topbar .roundno .turnno { margin-top: 0.25rem; font-size: 0.8rem; color: var(--muted); }
+
+/* small text that sits over the firelight */
+.begin .note, .guessers .hint, .lk .nm { text-shadow: 0 0 0.5em rgba(6, 14, 10, 0.95), 0 0 0.2em rgba(6, 14, 10, 0.9); }
+.begin .note { color: var(--ivory); }

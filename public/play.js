@@ -137,7 +137,7 @@ function render() {
     case 'reveal':
       return show(`reveal:${S.roundNum}:${S.round?.revealed}:${vip}`, buildReveal, updateLive);
     case 'leaderboard':
-      return show(`lb:${S.roundNum}:${vip}`, buildBoard);
+      return show(`lb:${S.roundNum}:${vip}:${S.turns}:${S.last}`, buildBoard);
     case 'final':
       return show(`final:${vip}`, buildFinal);
   }
@@ -146,7 +146,7 @@ function render() {
 function header() {
   const m = me();
   const meta = S.phase === 'lobby' ? 'In the lobby'
-    : `Round <b>${S.roundNum}</b> of ${S.totalRounds}<br>${S.settings.mode === 'coop' ? 'Family game' : `<b>${m.score}</b> ${m.score === 1 ? 'point' : 'points'}`}`;
+    : `Round <b>${S.cycle}</b> of ${S.cycles} · turn ${S.turn} of ${S.turns}<br>${S.settings.mode === 'coop' ? 'Family game' : `<b>${m.score}</b> ${m.score === 1 ? 'point' : 'points'}`}`;
   return `<div class="phead">${avatarHTML(m)}<span class="who">${esc(m.name)}</span><span class="meta">${meta}</span></div>`;
 }
 
@@ -160,7 +160,7 @@ app.addEventListener('click', e => {
   if (!b || b.disabled) return;
   const act = b.dataset.host;
   if (act === 'endGame' && !confirm('End the game now?')) return;
-  if (act === 'skipRanker' && !confirm('Skip this Ranker and deal a new round?')) return;
+  if (act === 'skipRanker' && !confirm(`Skip ${P(S.round.rankerId)?.name} for now? If others still have to rank, they'll be asked again at the end of this round.`)) return;
   Net.send(act);
 });
 
@@ -582,10 +582,10 @@ function buildBoard() {
   const ps = S.players;
   const m = me();
   const pa = placesBy(ps, 'score'), pb = placesBy(ps, 'prevScore');
-  const last = S.roundNum >= S.totalRounds;
+  const last = S.last;
   const tools = hostTools([
     `<button class="btn" data-host="endGame">End game</button>`,
-    `<button class="btn" data-host="next">${last ? 'Final results' : 'Next round'}</button>`,
+    `<button class="btn" data-host="next">${nextLabel()}</button>`,
   ]);
   if (S.settings.mode === 'coop') {
     const c = S.coop;
