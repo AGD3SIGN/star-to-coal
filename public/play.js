@@ -87,6 +87,7 @@ function show(k, build, update) {
 }
 
 function render() {
+  if (hosting) { const k = hostKey(); if (k !== key) { key = k; flash(''); buildHost(); } return; }
   if (!S.me) return show('join', buildJoin, updateJoin);
   const vip = isVip() ? 1 : 0;
   switch (S.phase) {
@@ -148,7 +149,9 @@ function buildJoin() {
     <span class="label eyebrow">Your color</span>
     <div class="swatches" id="swatches"></div>
     <div class="actionbar"><button class="btn primary" id="joinBtn">Join the game</button></div>
+    <div class="photo-actions host-link"><button class="textlink" id="hostOnly">Not playing? Just run the screen</button></div>
   </div>`;
+  $('hostOnly').onclick = () => setHosting(true);
   $('nm').addEventListener('input', e => { joinName = e.target.value; paintPreview(); });
   const snap = () => takePhoto(data => { keepPhoto(data); paintPreview(); });
   $('snapBtn').onclick = snap;
@@ -591,7 +594,7 @@ function buildFinal() {
 // ---------------------------------------------------------------- start (after everything above is defined)
 
 Net.pid = localStorage.getItem('s2c_pid');
-Net.connect('player', st => {
+Net.connect(hosting ? 'host' : 'player', st => {
   S = st;
   if (Net.pid && Net.streamPid === Net.pid && !st.me) { forget(); return; } // server restarted or we were removed
   try { render(); } catch (err) { console.error(err); key = ''; }

@@ -61,6 +61,7 @@ const game = {
   phase: 'lobby', // lobby | round | reveal | leaderboard | final
   settings: { mode: 'ffa', rounds: 'once', timer: 0, deck: 'christmas' },
   vip: null,      // the player whose phone also gets host buttons
+  hosted: false,  // someone is running the screen without playing, so no player gets host buttons
   roundNum: 0,
   totalRounds: 0,
   rankerCursor: 0,
@@ -179,7 +180,7 @@ function publicState() {
     build: buildId(),
     phase: game.phase,
     settings: game.settings,
-    vip: game.vip,
+    vip: game.hosted ? null : game.vip,
     roundNum: game.roundNum,
     totalRounds: game.totalRounds,
     joinUrl: JOIN_URL,
@@ -372,7 +373,7 @@ function removePlayer(id) {
 
 function act(from, a) {
   const me = from.pid ? players.get(from.pid) : null;
-  const isHost = from.role === 'tv' || (me && me.id === game.vip);
+  const isHost = from.role === 'tv' || from.role === 'host' || (me && me.id === game.vip && !game.hosted);
   const r = game.round;
   const fail = error => ({ ok: false, error });
 
@@ -412,6 +413,11 @@ function act(from, a) {
     case 'leave':
       if (!me) return fail('Not in the game');
       removePlayer(me.id);
+      return { ok: true };
+
+    case 'unhost':
+      if (from.role !== 'host') return fail('Not the host');
+      game.hosted = [...conns].filter(c => c.role === 'host').length > 1; // unless someone else is hosting too
       return { ok: true };
 
     case 'kick':
@@ -563,12 +569,24 @@ const MIME = {
   '.ico': 'image/x-icon', '.json': 'application/json',
 };
 
+const roleOf = r => r === 'tv' || r === 'host' ? r : 'player';
+
+// If the host's phone goes away and stays away, the first guest gets the host buttons back.
+const HOST_GRACE_MS = Number(process.env.HOST_GRACE_MS) || 5 * 60000;
+function hostLeft() {
+  setTimeout(() => {
+    if (game.hosted && ![...conns].some(c => c.role === 'host')) { game.hosted = false; broadcast(); }
+  }, HOST_GRACE_MS);
+}
+
 function openStream(req, res, url) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive',
   });
   res.write('retry: 1500\n\n');
-  const c = { res, role: url.searchParams.get('role') === 'tv' ? 'tv' : 'player', pid: url.searchParams.get('pid') || null };
+  const role = roleOf(url.searchParams.get('role'));
+  if (role === 'host') game.hosted = true;
+  const c = { res, role, pid: url.searchParams.get('pid') || null };
   conns.add(c);
   push(c);
   broadcast(); // online status changed
@@ -576,6 +594,7 @@ function openStream(req, res, url) {
   req.on('close', () => {
     clearInterval(beat);
     conns.delete(c);
+    if (c.role === 'host') hostLeft();
     broadcast();
     checkAutoReveal();
   });
@@ -591,7 +610,7 @@ function handleApi(req, res) {
     let result;
     try {
       const a = JSON.parse(body || '{}');
-      result = act({ role: a.role === 'tv' ? 'tv' : 'player', pid: a.pid || null }, a);
+      result = act({ role: roleOf(a.role), pid: a.pid || null }, a);
     } catch (e) {
       result = { ok: false, error: 'Bad request' };
     }
