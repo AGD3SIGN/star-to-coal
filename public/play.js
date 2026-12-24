@@ -17,33 +17,64 @@ let joinName = localStorage.getItem('s2c_name') || '';
 let joinPhoto = localStorage.getItem('s2c_photo') || null;
 
 // Camera: a file input with capture works over plain http on the home network (getUserMedia would need https).
-const camInput = document.createElement('input');
-camInput.type = 'file';
-camInput.accept = 'image/*';
-camInput.setAttribute('capture', 'user');
-camInput.hidden = true;
-document.body.appendChild(camInput);
+// Two inputs: one opens the camera, the other the photo gallery, for phones where the camera route fails.
+const photoInput = camera => {
+  const el = document.createElement('input');
+  el.type = 'file';
+  el.accept = 'image/*';
+  if (camera) el.setAttribute('capture', 'user');
+  el.style.cssText = 'position:fixed;left:-99px;width:1px;height:1px;opacity:0';
+  el.tabIndex = -1;
+  el.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(el);
+  el.addEventListener('change', async () => {
+    localStorage.removeItem('s2c_cam');
+    const f = el.files[0];
+    if (!f || !onPhoto) return;
+    try { const data = await squareJpeg(f); camLost = false; onPhoto(data); }
+    catch (err) { console.error(err); toast('That photo could not be used. Try Choose a photo.'); }
+  });
+  return el;
+};
 let onPhoto = null;
-camInput.addEventListener('change', async () => {
-  const f = camInput.files[0];
-  camInput.value = '';
-  if (!f || !onPhoto) return;
-  try { onPhoto(await squareJpeg(f)); } catch { toast('That photo could not be used. Try again.'); }
-});
-function takePhoto(cb) { onPhoto = cb; camInput.click(); }
+const camInput = photoInput(true), galleryInput = photoInput(false);
+function takePhoto(cb, gallery) {
+  const el = gallery ? galleryInput : camInput;
+  onPhoto = cb;
+  el.value = ''; // so picking the same photo again still counts
+  // Android may shut this page to make room for the camera. If so, this mark is still here when it reloads.
+  if (!gallery) localStorage.setItem('s2c_cam', Date.now());
+  el.click();
+}
+let camLost = Date.now() - Number(localStorage.getItem('s2c_cam') || 0) < 10 * 60000;
+localStorage.removeItem('s2c_cam');
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => localStorage.removeItem('s2c_cam'), 1500); });
+// The small browser inside a scanner or chat app often can't open the camera at all.
+const inAppBrowser = /; wv\)/.test(navigator.userAgent);
+const camHint = () => camLost
+  ? '<p class="note-small cam-hint">Your phone closed the game while the camera was open, so the selfie was lost. Take one with your camera app, then tap <b>Choose a photo</b>.</p>'
+  : inAppBrowser ? '<p class="note-small cam-hint">Selfie not working? Open this page in <b>Chrome</b> from the menu, or type the address on the TV.</p>' : '';
 
 // Center-crop to a square and shrink to 320px so it travels fast and stays small.
 async function squareJpeg(file) {
+  const draw = (img, w, h) => {
+    const side = Math.min(w, h);
+    if (!side) throw new Error('empty photo');
+    const c = document.createElement('canvas');
+    c.width = c.height = 320;
+    c.getContext('2d').drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 320, 320);
+    return c.toDataURL('image/jpeg', 0.82);
+  };
+  // Shrinking while decoding keeps a 50+ megapixel camera photo from running the phone out of memory.
+  try {
+    const bmp = await createImageBitmap(file, { resizeWidth: 960, resizeQuality: 'medium', imageOrientation: 'from-image' });
+    try { return draw(bmp, bmp.width, bmp.height); } finally { bmp.close(); }
+  } catch { /* older browser: decode it the usual way */ }
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
-    img.src = url;
-    await img.decode();
-    const side = Math.min(img.naturalWidth, img.naturalHeight);
-    const c = document.createElement('canvas');
-    c.width = c.height = 320;
-    c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 320, 320);
-    return c.toDataURL('image/jpeg', 0.82);
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('unreadable photo')); img.src = url; });
+    return draw(img, img.naturalWidth, img.naturalHeight);
   } finally { URL.revokeObjectURL(url); }
 }
 function keepPhoto(data) {
@@ -143,7 +174,8 @@ function buildJoin() {
       ${wordmark('sm')}
     </div>
     <div class="preview" id="preview"></div>
-    <div class="photo-actions"><button class="textlink" id="snapBtn"></button><button class="textlink" id="dropBtn" hidden>Use initials</button></div>
+    <div class="photo-actions"><button class="textlink" id="snapBtn"></button><button class="textlink" id="pickBtn">Choose a photo</button><button class="textlink" id="dropBtn" hidden>Use initials</button></div>
+    <div id="camHint">${camHint()}</div>
     <label class="label eyebrow" for="nm">Your name</label>
     <input id="nm" class="field" maxlength="16" autocomplete="off" autocapitalize="words" placeholder="Aunt Linda" value="${esc(joinName)}">
     <span class="label eyebrow">Your color</span>
@@ -152,9 +184,11 @@ function buildJoin() {
     <div class="photo-actions host-link"><button class="textlink" id="hostOnly">Not playing? Just run the screen</button></div>
   </div>`;
   $('hostOnly').onclick = () => setHosting(true);
-  $('nm').addEventListener('input', e => { joinName = e.target.value; paintPreview(); });
-  const snap = () => takePhoto(data => { keepPhoto(data); paintPreview(); });
+  $('nm').addEventListener('input', e => { joinName = e.target.value; localStorage.setItem('s2c_name', joinName); paintPreview(); });
+  const got = data => { keepPhoto(data); paintPreview(); $('camHint') && ($('camHint').innerHTML = camHint()); };
+  const snap = () => takePhoto(got);
   $('snapBtn').onclick = snap;
+  $('pickBtn').onclick = () => takePhoto(got, true);
   $('preview').onclick = snap;
   $('dropBtn').onclick = () => { keepPhoto(null); paintPreview(); };
   $('nm').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
@@ -218,7 +252,8 @@ function buildLobby() {
       ${row('timer', 'Timer')}
     </div>
     <p class="note-small">${MODE_BLURB[s.mode]}</p>
-    <div class="photo-actions"><button class="textlink" id="lobbySnap">${m.photo ? 'Retake photo' : 'Take a selfie'}</button>${m.photo ? '<button class="textlink" id="lobbyDrop">Use initials</button>' : ''}<button class="textlink" id="changeMe">Change name or color</button></div>
+    <div class="photo-actions"><button class="textlink" id="lobbySnap">${m.photo ? 'Retake photo' : 'Take a selfie'}</button><button class="textlink" id="lobbyPick">Choose a photo</button>${m.photo ? '<button class="textlink" id="lobbyDrop">Use initials</button>' : ''}<button class="textlink" id="changeMe">Change name or color</button></div>
+    ${camHint()}
     ${vip ? `<div class="actionbar"><button class="btn primary" id="startBtn" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for a second guest' : 'Begin the game'}</button></div>` : ''}
   </div>`;
   app.querySelectorAll('[data-set]').forEach(sel => sel.addEventListener('change', () => {
@@ -226,11 +261,13 @@ function buildLobby() {
     const opt = SETTING_OPTS[k].find(o => String(o[0]) === sel.value);
     Net.send('settings', { key: k, value: opt[0] });
   }));
-  $('lobbySnap').onclick = () => takePhoto(async data => {
+  const got = async data => {
     keepPhoto(data);
     const out = await Net.send('photo', { data });
     if (out.ok) buzz(20);
-  });
+  };
+  $('lobbySnap').onclick = () => takePhoto(got);
+  $('lobbyPick').onclick = () => takePhoto(got, true);
   if ($('lobbyDrop')) $('lobbyDrop').onclick = () => { keepPhoto(null); Net.send('photo', { data: null }); };
   $('changeMe').onclick = async () => {
     joinName = m.name;

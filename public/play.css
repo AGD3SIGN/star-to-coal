@@ -212,3 +212,6 @@ h1.big em { font-style: italic; color: var(--gold-hi); }
 .host-list .m .textlink { margin: 0 0 0 auto; }
 .host-list .m.off { opacity: 0.5; }
 .pscreen.host.still { animation: none; } /* only a new stage of the game fades in, not every guess */
+
+.cam-hint { text-align: center; margin: 0.8rem auto 0; max-width: 22rem; }
+.cam-hint b { color: var(--gold-hi); font-weight: 400; }
