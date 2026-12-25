@@ -54,7 +54,8 @@ The turn reveals automatically once the Ranker and everyone else have locked in,
 | --- | --- |
 | Space / Enter | Next (reveal, leaderboard, next round) |
 | F | Full screen |
-| M | Mute / unmute sounds |
+| N | Background music: soft, louder, off |
+| M | Mute / unmute everything |
 
 Click a player in the lobby to remove them.
 

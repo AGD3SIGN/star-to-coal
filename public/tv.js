@@ -33,11 +33,14 @@ const STAR_MARK = `<svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><pat
 const ORNAMENT = `<svg class="ornament" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 L12 8 L19 10 L12 12 L10 19 L8 12 L1 10 L8 8 Z" fill="#c9a55a"/></svg>`;
 const ICON_SOUND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 const ICON_MUTED = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>`;
+const ICON_NOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>';
+const ICON_MUSIC = { off: ICON_NOTE + '<path d="M3 3l18 18"/></svg>', soft: ICON_NOTE + '</svg>', louder: ICON_NOTE + '<path d="M21.5 8.5a4 4 0 0 1 0 5"/></svg>' };
 const ICON_FULL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
 
 $('splashMark').innerHTML = wordmark();
 $('splash')?.addEventListener('click', () => {
   Sfx.init();
+  Music.start();
   $('splash')?.remove();
   fullscreen();
 });
@@ -49,13 +52,21 @@ function fullscreen() {
 addEventListener('keydown', e => {
   if (e.target.closest('input, select')) return;
   if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : fullscreen(); }
-  else if (e.key === 'm' || e.key === 'M') { toast(Sfx.toggle() ? 'Sound off' : 'Sound on'); renderHostbar(); }
+  else if (e.key === 'm' || e.key === 'M') { toast(Sfx.toggle() ? 'Sound off' : 'Sound on'); Music.refresh(); renderHostbar(); }
+  else if (e.key === 'n' || e.key === 'N') cycleMusic();
   else if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
     const primary = hostbar.querySelector('.btn.primary:not(:disabled)') || (S?.phase === 'lobby' && $('startBtn'));
     if (primary && !primary.disabled) primary.click();
   }
 });
+
+function cycleMusic() {
+  Sfx.init();
+  const now = Music.cycle();
+  toast(Sfx.muted && now !== 'off' ? `Music ${now}, but all sound is off. Press M to turn it on` : `Music ${now}`);
+  renderHostbar();
+}
 
 async function moment(big, sub = '', ms = 2600) {
   momentEl.innerHTML = `<div class="big foil-text">${big}</div>${sub ? `<div class="sub">${sub}</div>` : ''}`;
@@ -104,6 +115,7 @@ const names = (list, max = 3) => {
 
 function render() {
   renderHostbar();
+  Music.duck(S.phase === 'reveal'); // leave room for the drumroll and bells
   if (S.phase === 'lobby' || S.phase === 'final') { dealtRound = 0; shownCards.clear(); }
   let key = S.phase;
   if (S.phase === 'round') key += ':' + S.roundNum + ':' + S.round.topics.map(t => t.id).join(',');
@@ -133,6 +145,7 @@ function renderHostbar() {
   } else if (S.phase === 'final') {
     b.push(`<button class="btn primary" data-act="playAgain">Play again</button>`);
   }
+  b.push(`<button class="btn icon" data-act="music" aria-label="Music: ${Music.level}" title="Music: ${Music.level} (N)">${ICON_MUSIC[Music.level]}</button>`);
   b.push(`<button class="btn icon" data-act="mute" aria-label="${Sfx.muted ? 'Turn sound on' : 'Turn sound off'}" title="Sound (M)">${Sfx.muted ? ICON_MUTED : ICON_SOUND}</button>`);
   b.push(`<button class="btn icon" data-act="full" aria-label="Full screen" title="Full screen (F)">${ICON_FULL}</button>`);
   hostbar.innerHTML = b.join('');
@@ -143,7 +156,8 @@ hostbar.addEventListener('click', e => {
   if (!btn) return;
   Sfx.init();
   const act = btn.dataset.act;
-  if (act === 'mute') { Sfx.toggle(); renderHostbar(); return; }
+  if (act === 'mute') { Sfx.toggle(); Music.refresh(); renderHostbar(); return; }
+  if (act === 'music') { cycleMusic(); return; }
   if (act === 'full') { document.fullscreenElement ? document.exitFullscreen() : fullscreen(); return; }
   if (act === 'endGame' && !confirm('End the game now and show the final results?')) return;
   if (act === 'skipRanker' && !confirm(`Skip ${P(S.round.rankerId)?.name} for now? If others still have to rank, they'll be asked again at the end of this round.`)) return;
