@@ -159,6 +159,7 @@ hostbar.addEventListener('click', e => {
   if (act === 'mute') { Sfx.toggle(); Music.refresh(); renderHostbar(); return; }
   if (act === 'music') { cycleMusic(); return; }
   if (act === 'full') { document.fullscreenElement ? document.exitFullscreen() : fullscreen(); return; }
+  if (act === 'reveal' && !readyToReveal(S)) return;
   if (act === 'endGame' && !confirm('End the game now and show the final results?')) return;
   if (act === 'skipRanker' && !confirm(`Skip ${P(S.round.rankerId)?.name} for now? If others still have to rank, they'll be asked again at the end of this round.`)) return;
   Net.send(act);

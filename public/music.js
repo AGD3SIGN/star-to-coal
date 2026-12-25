@@ -1,4 +1,5 @@
-// Quiet background carols for the TV: a music box over soft strings, played live by the browser.
+// Quiet background carols for the TV: a music box over soft strings, made by the browser.
+// Each song is rendered to a recording before it plays, so a busy screen can't make it stutter.
 // Every tune is a traditional or 19th-century carol in the public domain, arranged here, so there are no audio files.
 'use strict';
 const Music = (() => {
@@ -108,55 +109,84 @@ const Music = (() => {
     for (const n of s.pickup) { box(ctx, out, n.midi + s.shift, at, 0.1); at += n.beats * beat; }
   }
 
-  // ---- the player: always a few seconds ahead, so a busy moment on screen never makes it stumble
+  // ---- recording: a whole song, both verses, with the room reverb baked in
+  const GAP = 2.5, TAIL = 3;
+  const beatsIn = notes => notes.reduce((a, n) => a + n.beats, 0);
+  function room(ctx) {
+    const out = ctx.createGain(), comp = ctx.createDynamicsCompressor(), wet = ctx.createConvolver(), wetGain = ctx.createGain();
+    const len = Math.floor(ctx.sampleRate * 1.8), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    wet.buffer = ir; wetGain.gain.value = 0.22; out.gain.value = 0.9;
+    out.connect(comp); out.connect(wet).connect(wetGain).connect(comp);
+    comp.connect(ctx.destination);
+    return out;
+  }
+  async function record(song, rate) {
+    const barLen = song.meter * 60 / song.bpm, lead = beatsIn(song.pickup) * 60 / song.bpm + 0.1;
+    const verse = song.bars.length * barLen, total = lead + 2 * verse + TAIL;
+    const ctx = new OfflineAudioContext(2, Math.ceil(total * rate), rate), out = room(ctx);
+    const write = n => { // bar n of the two verses
+      const v = Math.floor(n / song.bars.length), i = n % song.bars.length;
+      if (i === 0 && song.pickup.length && !v) playPickup(ctx, out, song, lead);
+      if (i === song.bars.length - 1 && !v && song.pickup.length) playPickup(ctx, out, song, lead + verse);
+      playBar(ctx, out, song, i, v, lead + n * barLen);
+    };
+    // hand over a bar at a time, so the browser never holds thousands of notes at once
+    write(0);
+    for (let n = 1; n < 2 * song.bars.length; n++) {
+      ctx.suspend(lead + (n - 1) * barLen).then(() => { write(n); ctx.resume(); });
+    }
+    return ctx.startRendering();
+  }
+
+  // ---- the player: its own audio output with a roomy buffer, since music doesn't need to react instantly
   const LEVELS = [['off', 0], ['soft', 0.5], ['louder', 1]];
   let level = Math.min(2, Math.max(0, parseInt(localStorage.getItem('s2c_music') ?? '1', 10) || 0));
-  let bus = null, timer = null, queue = [], cur = null, ducked = false;
+  let ctx = null, bus = null, queue = [], last = null, cur = null, ducked = false, napTimer = null;
 
   const target = () => Sfx.muted ? 0 : LEVELS[level][1] * (ducked ? 0.45 : 1);
-  function next(t) {
+  function pick() {
     if (!queue.length) {
-      const last = cur?.song;
       queue = songs.slice();
       for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
       if (queue[0] === last) queue.push(queue.shift());
     }
-    const song = queue.shift(), beat = 60 / song.bpm;
-    cur = { song, bar: 0, verse: 0, t: t + song.pickup.reduce((a, n) => a + n.beats, 0) * beat };
-    playPickup(Sfx.ctx, bus, song, cur.t);
+    return last = queue.shift();
   }
-  function pump() {
-    const ctx = Sfx.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    if (!cur) next(ctx.currentTime + 0.6);
-    // after a nap (sleeping Mac, frozen tab) carry on from now instead of rushing to catch up
-    if (cur.t < ctx.currentTime) cur.t = ctx.currentTime + 0.2;
-    while (cur.t < ctx.currentTime + 3) {
-      const { song } = cur;
-      playBar(ctx, bus, song, cur.bar, cur.verse, cur.t);
-      cur.t += song.meter * 60 / song.bpm;
-      if (++cur.bar < song.bars.length) continue;
-      if (!cur.verse) { cur.verse = 1; cur.bar = 0; playPickup(ctx, bus, song, cur.t); }
-      else next(cur.t + 2.5);
-    }
+  async function playFrom(ready) {
+    const { song, buffer } = await ready;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer; src.connect(bus);
+    cur = { song, at: ctx.currentTime + 0.1, length: buffer.duration };
+    src.start(cur.at);
+    const following = prepare();
+    src.onended = () => { src.disconnect(); src.buffer = null; setTimeout(() => playFrom(following), (GAP - 1) * 1000); };
   }
+  const prepare = () => { const song = pick(); return record(song, ctx.sampleRate).then(buffer => ({ song, buffer })); };
   function sync(fade = 0.8) {
-    const ctx = Sfx.ctx;
-    if (!ctx || !Sfx.out) return;
-    if (!bus) { bus = ctx.createGain(); bus.gain.value = 0; bus.connect(Sfx.out); }
     const v = target();
+    clearTimeout(napTimer);
+    if (!ctx) {
+      if (!v) return;
+      try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); } catch { return; }
+      bus = ctx.createGain(); bus.gain.value = 0; bus.connect(ctx.destination);
+      playFrom(prepare());
+    }
+    if (v) ctx.resume();
+    else napTimer = setTimeout(() => ctx.suspend(), fade * 1000 + 500); // off: pause, and pick up from the same spot later
     bus.gain.setTargetAtTime(v, ctx.currentTime, fade / 3);
-    if (level && !Sfx.muted) { if (!timer) { timer = setInterval(pump, 400); pump(); } }
-    else if (timer) { clearInterval(timer); timer = null; }
   }
 
   return {
-    songs, playBar, playPickup,
+    songs, record,
     start() { sync(3); },
     refresh() { sync(0.5); },
     duck(on) { if (on !== ducked) { ducked = on; sync(1.2); } },
     cycle() { level = (level + 1) % 3; localStorage.setItem('s2c_music', level); sync(0.5); return LEVELS[level][0]; },
     get level() { return LEVELS[level][0]; },
-    get now() { return cur && { name: cur.song.name, bar: cur.bar, verse: cur.verse, running: !!timer, gain: bus?.gain.value }; },
+    get now() { return cur && { name: cur.song.name, at: ctx.currentTime - cur.at, length: cur.length, state: ctx.state, gain: bus.gain.value, buffer: ctx.baseLatency }; },
   };
 })();

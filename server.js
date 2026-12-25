@@ -135,14 +135,12 @@ function ensureDeck() {
 }
 
 function draw(hand = []) {
-  let text;
-  for (let guard = 0; guard < 40; guard++) {
-    ensureDeck();
-    text = game.deck.pop();
-    const dup = text === WRITE_IN ? hand.some(t => t.writeIn) : hand.some(t => t.text === text);
-    if (!dup) break;
-    game.deck.unshift(text); // put it back at the bottom
-  }
+  // the next card this hand doesn't already have; at most one write-in, even when they're all that's left in the deck
+  const fits = t => t === WRITE_IN ? !hand.some(h => h.writeIn) : !hand.some(h => h.text === t);
+  ensureDeck();
+  let at = game.deck.findLastIndex(fits);
+  if (at < 0) { buildDeck(); at = game.deck.findLastIndex(fits); }
+  const [text] = game.deck.splice(at, 1);
   if (text !== WRITE_IN) {
     game.recent = [...(game.recent || []), text].slice(-120);
   }
@@ -269,7 +267,7 @@ function startRound() {
   for (let i = 0; i < HAND; i++) topics.push(draw(topics));
   game.round = {
     rankerId: nextRanker(), topics, swapsLeft: 2,
-    truth: null, guesses: {}, deadline: null, revealed: false, flipped: [],
+    truth: null, guesses: {}, drafts: {}, deadline: null, revealed: false, flipped: [],
     facesAt: Date.now() + DEAL_MS,
   };
   game.reveal = null;
@@ -324,14 +322,14 @@ function doReveal() {
   for (const id of order) {
     if (id === r.rankerId) continue;
     const p = players.get(id);
-    const g = r.guesses[id] || null;
+    const g = r.guesses[id] || r.drafts[id] || null; // all five placed but never sealed still counts
     if (!g) { results.push({ id, ranks: null, correct: 0, pts: 0 }); continue; }
     const correct = g.filter((v, i) => v === r.truth[i]).length;
     const bonus = wi >= 0 && g[wi] === r.truth[wi] ? WRITE_IN_BONUS : 0;
     const pts = correct + (!coop && correct === HAND ? PERFECT_BONUS : 0) + (coop ? 0 : bonus);
     p.score += pts; p.correctTotal += correct; p.lastPts = pts; p.lastCorrect = correct;
     if (correct === HAND) p.perfects++;
-    results.push({ id, ranks: g, correct, pts, bonus });
+    results.push({ id, ranks: g, correct, pts, bonus, unsealed: !r.guesses[id] });
   }
 
   let group = null, groupCorrect = null, groupBonus = 0;
@@ -370,7 +368,7 @@ function removePlayer(id) {
   if (!order.length) { toLobby(); return; }
   const r = game.round;
   if (r) {
-    delete r.guesses[id];
+    delete r.guesses[id]; delete r.drafts[id];
     if (game.phase === 'round' && r.rankerId === id) { game.roundNum--; nextTurn(); return; }
   }
   checkAutoReveal();
@@ -460,7 +458,7 @@ function act(from, a) {
       if (writeInPending(r)) r.facesAt = Date.now() + 900;
       r.topics[i] = draw(r.topics.filter((_, k) => k !== i));
       r.swapsLeft--;
-      r.guesses = {}; // the cards changed, so everyone guesses again
+      r.guesses = {}; r.drafts = {}; // the cards changed, so everyone guesses again
       return { ok: true };
     }
 
@@ -473,7 +471,7 @@ function act(from, a) {
       if (!text) return fail('Write something on the card');
       if (r.topics.some(o => o !== t && o.text.toLowerCase() === text.toLowerCase())) return fail('That one is already one of the five cards');
       if (!t.text) r.facesAt = Date.now() + 900; // every card turns over now
-      if (t.text !== text) { t.text = text; r.guesses = {}; }
+      if (t.text !== text) { t.text = text; r.guesses = {}; r.drafts = {}; }
       return { ok: true };
     }
 
@@ -507,8 +505,16 @@ function act(from, a) {
       checkAutoReveal();
       return { ok: true };
 
+    // The order on a guesser's screen before they seal it, so a reveal never costs them their points.
+    case 'draft':
+      if (game.phase !== 'round' || !me || r.rankerId === me.id || writeInPending(r)) return { ok: true, quiet: true };
+      if (a.deal !== r.topics.map(t => t.id).join(',')) return { ok: true, quiet: true }; // for cards that have since been swapped
+      if (isPerm(a.ranks)) r.drafts[me.id] = a.ranks.map(Number); else delete r.drafts[me.id];
+      return { ok: true, quiet: true };
+
     case 'unguess':
       if (game.phase !== 'round' || !me) return fail('Not guessing right now');
+      if (r.guesses[me.id]) r.drafts[me.id] = r.guesses[me.id];
       delete r.guesses[me.id];
       clearTimeout(autoTimer);
       return { ok: true };
@@ -620,7 +626,7 @@ function handleApi(req, res) {
     } catch (e) {
       result = { ok: false, error: 'Bad request' };
     }
-    if (result.ok) broadcast();
+    if (result.ok && !result.quiet) broadcast();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result));
   });

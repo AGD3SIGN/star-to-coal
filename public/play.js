@@ -159,6 +159,7 @@ app.addEventListener('click', e => {
   const b = e.target.closest('[data-host]');
   if (!b || b.disabled) return;
   const act = b.dataset.host;
+  if (act === 'reveal' && !readyToReveal(S)) return;
   if (act === 'endGame' && !confirm('End the game now?')) return;
   if (act === 'skipRanker' && !confirm(`Skip ${P(S.round.rankerId)?.name} for now? If others still have to rank, they'll be asked again at the end of this round.`)) return;
   Net.send(act);
@@ -407,6 +408,19 @@ function paintPicker() {
     : 'All five placed. Tap a card to take it back.';
   $('clearBtn')?.addEventListener('click', () => { draft = [null, null, null, null, null]; paintPicker(); });
   $('lockBtn').disabled = !!next;
+  shareDraft();
+}
+
+// Tell the game the order so far, so it still counts if the reveal comes before they seal it.
+let draftSent = '';
+function shareDraft() {
+  const r = S.round;
+  if (!r || r.rankerId === S.me.id || S.me.guess) return;
+  const ranks = draft.includes(null) ? null : [...draft], deal = r.topics.map(t => t.id).join(',');
+  const key = S.roundNum + deal + ranks;
+  if (key === draftSent || (!ranks && !draftSent.startsWith(S.roundNum + deal))) return;
+  draftSent = key;
+  Net.send('draft', { ranks, deal });
 }
 
 const writeInForm = text => `<div class="writein-box">
@@ -493,7 +507,7 @@ function buildReveal() {
     } else {
       const perfect = mine.correct === 5;
       body = `<div class="result-pts ${perfect ? 'great' : mine.pts ? '' : 'zero'}">+${mine.pts}</div>
-        <p class="result-sub">${perfect ? 'A perfect read: five for five, plus three bonus points.' : `${mine.correct} of 5 in the right place.`}${mine.bonus ? ` Plus ${mine.bonus} for the write-in card.` : ''}</p>${list(mine.ranks)}`;
+        <p class="result-sub">${perfect ? 'A perfect read: five for five, plus three bonus points.' : `${mine.correct} of 5 in the right place.`}${mine.bonus ? ` Plus ${mine.bonus} for the write-in card.` : ''}${mine.unsealed ? ' You hadn\'t sealed it, so the order on your screen counted.' : ''}</p>${list(mine.ranks)}`;
       buzz(mine.pts >= 3 ? [30, 60, 30, 60, 30] : 120);
     }
   }

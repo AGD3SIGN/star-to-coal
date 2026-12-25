@@ -39,7 +39,7 @@ Keep the game's window open while you play. Close it (or press Ctrl+C) to quit.
 Warm firelight flickers along the bottom of the TV screen, which looks especially good on a TV above a fireplace.
 
 ## Modes
-- **Every player for themselves:** 1 point per card in the right spot, +3 bonus for a perfect 5/5 (8 total). The Ranker doesn't score that round. "Everyone ranks once" keeps it fair.
+- **Every player for themselves:** 1 point per card in the right spot, +3 bonus for a perfect 5/5 (8 total). The Ranker doesn't score that round. "Everyone ranks once" keeps it fair. If the reveal comes before someone seals their guess, the order on their screen still counts, as long as all five cards are placed.
 - **The family vs. Scrooge (co-op):** everyone votes on their phone. For each card, the family's most popular answer counts. Right spots score for the Family, misses score for Scrooge. Individual accuracy is still tracked, so the finale names the sharpest player.
 
 ## Settings (lobby)

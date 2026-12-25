@@ -226,3 +226,14 @@ function sweep(el, delay = 0) {
   void s.offsetWidth;
   s.style.animation = `sheen 1.4s ${delay}ms cubic-bezier(.4,0,.2,1)`;
 }
+
+// Revealing early ends the guessing, so it takes a second press while people are still guessing.
+let revealAsked = { turn: 0, at: 0 };
+function readyToReveal(S) {
+  const r = S.round, missing = S.players.filter(p => p.id !== r.rankerId && !r.lockedIds.includes(p.id)).map(p => p.name);
+  if (!missing.length || (revealAsked.turn === S.roundNum && Date.now() - revealAsked.at < 6000)) return true;
+  revealAsked = { turn: S.roundNum, at: Date.now() };
+  const who = missing.length > 3 ? `${missing.length} people` : missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0];
+  toast(`Still waiting for ${who}. Press again to reveal anyway`);
+  return false;
+}
