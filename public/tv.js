@@ -50,12 +50,15 @@ function fullscreen() {
 }
 
 addEventListener('keydown', e => {
-  if (e.target.closest('input, select')) return;
+  if (e.target.closest('input, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.repeat) { if (e.key === ' ' || e.key === 'Enter') e.preventDefault(); return; } // a held key counts once
   if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : fullscreen(); }
   else if (e.key === 'm' || e.key === 'M') { toast(Sfx.toggle() ? 'Sound off' : 'Sound on'); Music.refresh(); renderHostbar(); }
   else if (e.key === 'n' || e.key === 'N') cycleMusic();
+  else if (e.key === 'h' || e.key === 'H') { if (S?.hostCode) toast(`Host code: ${S.hostCode}`, 8000); }
   else if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
+    if ($('splash')) return $('splash').click();
     const primary = hostbar.querySelector('.btn.primary:not(:disabled)') || (S?.phase === 'lobby' && $('startBtn'));
     if (primary && !primary.disabled) primary.click();
   }
@@ -131,6 +134,7 @@ function render() {
   }
 }
 
+let hostbarHTML = '';
 function renderHostbar() {
   const r = S.round;
   const b = [];
@@ -148,12 +152,14 @@ function renderHostbar() {
   b.push(`<button class="btn icon" data-act="music" aria-label="Music: ${Music.level}" title="Music: ${Music.level} (N)">${ICON_MUSIC[Music.level]}</button>`);
   b.push(`<button class="btn icon" data-act="mute" aria-label="${Sfx.muted ? 'Turn sound on' : 'Turn sound off'}" title="Sound (M)">${Sfx.muted ? ICON_MUTED : ICON_SOUND}</button>`);
   b.push(`<button class="btn icon" data-act="full" aria-label="Full screen" title="Full screen (F)">${ICON_FULL}</button>`);
-  hostbar.innerHTML = b.join('');
+  const html = b.join('');
+  if (html !== hostbarHTML) hostbar.innerHTML = hostbarHTML = html; // replacing a button mid-click would lose the click
 }
 
 hostbar.addEventListener('click', e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
+  btn.blur(); // so Space keeps meaning "next"
   Sfx.init();
   const act = btn.dataset.act;
   if (act === 'mute') { Sfx.toggle(); Music.refresh(); renderHostbar(); return; }
@@ -162,13 +168,12 @@ hostbar.addEventListener('click', e => {
   if (act === 'reveal' && !readyToReveal(S)) return;
   if (act === 'endGame' && !confirm('End the game now and show the final results?')) return;
   if (act === 'skipRanker' && !confirm(`Skip ${P(S.round.rankerId)?.name} for now? If others still have to rank, they'll be asked again at the end of this round.`)) return;
-  Net.send(act);
+  hostAct(act);
 });
 
 // ---------------------------------------------------------------- lobby
 
 function buildLobby() {
-  const url = S.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
   app.innerHTML = `
   <section class="screen lobby">
     <div class="lobby-left">
@@ -180,7 +185,7 @@ function buildLobby() {
         <div class="qr" id="qr"></div>
         <div>
           <div class="eyebrow">Join from your phone</div>
-          <div class="url">${esc(url)}</div>
+          <div class="url" id="joinUrl"></div>
           <div class="hint">Scan the code with your camera, or type the address.<br>Your phone must be on the same Wi-Fi as this computer.</div>
         </div>
       </div>
@@ -199,7 +204,6 @@ function buildLobby() {
         <svg class="tree-star" viewBox="0 0 40 40" aria-hidden="true"><path d="${starPath(20, 21, 19)}" fill="url(#seal1)"/></svg></div>
     </div>
   </section>`;
-  try { $('qr').innerHTML = QR.svg(S.joinUrl, { dark: '#1e1a15', light: '#f2e8d5' }); } catch { $('qr').textContent = url; }
   $('startBtn').onclick = () => { Sfx.init(); Net.send('start'); };
   $('settings').addEventListener('click', e => {
     const row = e.target.closest('[data-key]');
@@ -224,7 +228,15 @@ function buildLobby() {
 function updateLobby() {
   const s = S.settings;
   const row = (key, label) => `<button class="setting" data-key="${key}"><span class="eyebrow">${label}</span><span class="val">${settingLabel(key, s[key])}</span><span class="chg">Change</span></button>`;
-  $('settings').innerHTML = row('mode', 'Play') + row('rounds', 'Length') + row('deck', 'Topics') + row('timer', 'Timer');
+  const rows = row('mode', 'Play') + row('rounds', 'Length') + row('deck', 'Topics') + row('timer', 'Timer');
+  const box = $('settings');
+  if (box.dataset.h !== rows) { box.dataset.h = rows; box.innerHTML = rows; }
+  if ($('qr').dataset.url !== S.joinUrl) { // drawn again if the computer's address changes
+    const url = S.joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    $('qr').dataset.url = S.joinUrl;
+    $('joinUrl').textContent = url;
+    try { $('qr').innerHTML = QR.svg(S.joinUrl, { dark: '#1e1a15', light: '#f2e8d5' }); } catch { $('qr').textContent = url; }
+  }
   $('blurb').textContent = MODE_BLURB[s.mode];
 
   const n = S.players.length;
@@ -969,9 +981,18 @@ async function buildCoopFinal(id) {
 
 // ---------------------------------------------------------------- start (after everything above is defined)
 
+// This page is open on some other device, so it has to show it's allowed to be the TV.
+function askHostCode() {
+  if ($('gate')) return;
+  document.body.insertAdjacentHTML('beforeend', `<div id="gate"><div>${wordmark()}${hostCodeForm()}</div></div>`);
+  wireHostCode();
+}
+
 FX.init();
 Hearth.init();
 Net.connect('tv', st => {
   S = st;
+  if (st.role !== 'tv') return askHostCode();
+  $('gate')?.remove();
   try { render(); } catch (err) { console.error(err); screenKey = ''; } // a bad frame never freezes the TV
 });
