@@ -45,17 +45,61 @@ function lanAddress() {
   }
   return 'localhost';
 }
-const JOIN_URL = `http://${lanAddress()}:${PORT}/`;
+// Worked out each time, since the computer can join Wi-Fi late or be given a new address while the game runs.
+const joinUrl = () => `http://${lanAddress()}:${PORT}/`;
+
+// ---------------------------------------------------------------- who may do what
+// The game's own computer is trusted as the TV. Any other device needs the host code to act as the TV or the host.
+const HOST_CODE = process.env.HOST_CODE || String(crypto.randomInt(10000)).padStart(4, '0');
+const hostKeys = new Set();     // handed out to devices that entered the code
+const badCodes = new Map();     // address -> { n, until }
+const MAX_PLAYERS = 40;
+const MAX_STREAMS = 400;
+const MAX_STREAMS_PER_DEVICE = 40; // some Wi-Fi extenders make every phone look like one device
+
+const addrOf = req => (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+
+function isThisComputer(req) {
+  const ip = addrOf(req);
+  const own = ip === '::1' || ip.startsWith('127.') || Object.values(os.networkInterfaces()).flat().some(a => a.address === ip);
+  if (!own) return false;
+  // A website open in this computer's browser must not be able to run the game, nor a tunnel that forwards strangers here.
+  const host = String(req.headers.host || '');
+  const name = host.replace(/:\d+$/, '').toLowerCase();
+  if (name !== 'localhost' && name !== os.hostname().toLowerCase() && !/^(\d+\.){3}\d+$|^\[[0-9a-f:]+\]$/.test(name)) return false;
+  if (req.headers.origin && req.headers.origin !== `http://${host}`) return false;
+  return !['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']);
+}
+
+// The role a device really gets, whatever it asked for.
+const grantedRole = (req, asked, key) =>
+  (asked === 'tv' || asked === 'host') && (hostKeys.has(key) || isThisComputer(req)) ? asked : 'player';
+
+function claimHost(req, code) {
+  const ip = addrOf(req), now = Date.now();
+  let bad = badCodes.get(ip);
+  if (!bad || bad.until < now) bad = { n: 0, until: now + 60000 };
+  if (bad.n >= 5) return { ok: false, error: 'Too many tries. Wait a minute, then try again.' };
+  if (String(code || '').trim() !== HOST_CODE) {
+    bad.n++; badCodes.set(ip, bad);
+    return { ok: false, error: "That isn't the host code" };
+  }
+  badCodes.delete(ip);
+  const key = crypto.randomBytes(16).toString('hex');
+  hostKeys.add(key);
+  return { ok: true, quiet: true, key };
+}
 
 // ---------------------------------------------------------------- state
 
 const players = new Map(); // id -> player
+const tokens = new Map();  // private token -> player id. The id is public; only the token lets a phone act as that player.
 // Selfies: kept in memory as small JPEGs, served at /photo/<id>.jpg so the state stream stays light.
 const photos = new Map();      // player id -> Buffer
 const MAX_PHOTO = 120 * 1024;
 let order = [];            // player ids in join order (Ranker rotation)
 let topicSeq = 0;
-const conns = new Set();   // open event streams: { res, role, pid }
+const conns = new Set();   // open event streams: { res, role, pid, addr }
 
 const game = {
   phase: 'lobby', // lobby | round | reveal | leaderboard | final
@@ -99,12 +143,13 @@ function buildDeck() {
   const fresh = shuffle(poolFor(d).filter(t => t === WRITE_IN || !recent.has(t)));
   const stale = shuffle(poolFor(d).filter(t => t !== WRITE_IN && recent.has(t)));
   game.deck = [...stale, ...fresh]; // drawn from the end
+  game.played = [];
   game.deckKey = d;
   saveDeck();
 }
 
 function saveDeck() {
-  try { fs.writeFileSync(DECK_FILE, JSON.stringify({ writeIns: WRITE_IN_COPIES, deckKey: game.deckKey, deck: game.deck, recent: game.recent })); } catch {}
+  try { fs.writeFileSync(DECK_FILE, JSON.stringify({ writeIns: WRITE_IN_COPIES, deckKey: game.deckKey, deck: game.deck, recent: game.recent, played: game.played })); } catch {}
 }
 
 function loadDeck() {
@@ -114,8 +159,10 @@ function loadDeck() {
     game.deckKey = st.deckKey;
     game.deck = (st.deck || []).filter(t => pool.has(t));
     game.recent = st.recent || [];
+    // Every card played since the last full shuffle. Older saves didn't keep it: there, any card missing from the deck was played.
+    game.played = st.played || [...pool].filter(t => t !== WRITE_IN && !game.deck.includes(t));
     // cards added to topics.js since the last save join the unplayed part of the deck
-    const known = new Set([...game.deck, ...game.recent]);
+    const known = new Set([...game.deck, ...game.recent, ...game.played]);
     const added = [...pool].filter(t => t !== WRITE_IN && !known.has(t));
     const recount = st.writeIns !== WRITE_IN_COPIES; // the number of write-ins was changed: give the unplayed part its share
     if (added.length || recount) {
@@ -143,6 +190,7 @@ function draw(hand = []) {
   const [text] = game.deck.splice(at, 1);
   if (text !== WRITE_IN) {
     game.recent = [...(game.recent || []), text].slice(-120);
+    game.played.push(text);
   }
   saveDeck();
   return text === WRITE_IN
@@ -150,6 +198,8 @@ function draw(hand = []) {
     : { id: 't' + (++topicSeq), text };
 }
 
+// Which cards a guess was made for, including what a write-in says. common.js has the same function for the phones.
+const dealOf = r => r.topics.map(t => t.id + (t.writeIn ? '=' + t.text : '')).join(',');
 const writeInPending = r => r.topics.some(t => t.writeIn && !t.text);
 
 const isOnline = id => [...conns].some(c => c.pid === id);
@@ -184,7 +234,7 @@ function publicState() {
     cycle: game.cycle, cycles: game.settings.rounds,
     turn: order.length - waiting().length, turns: order.length,
     roundOver: !waiting().length, last: isLastTurn(),
-    joinUrl: JOIN_URL,
+    joinUrl: joinUrl(),
     serverNow: Date.now(),
     colors: COLORS,
     players: order.map(id => {
@@ -234,7 +284,7 @@ function broadcast() {
 
 function push(c, pub = publicState()) {
   const me = c.pid && players.has(c.pid) ? privateState(c.pid) : null;
-  c.res.write(`data: ${JSON.stringify({ ...pub, me })}\n\n`);
+  c.res.write(`data: ${JSON.stringify({ ...pub, me, role: c.role, hostCode: c.role === 'tv' ? HOST_CODE : undefined })}\n\n`);
 }
 
 // ---------------------------------------------------------------- game flow
@@ -362,6 +412,7 @@ function resetScores() {
 
 function removePlayer(id) {
   players.delete(id);
+  for (const [token, pid] of tokens) if (pid === id) tokens.delete(token);
   photos.delete(id);
   order = order.filter(x => x !== id);
   if (game.vip === id) game.vip = order[0] || null;
@@ -386,6 +437,7 @@ function act(from, a) {
     case 'join': {
       let name = String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 16);
       if (!name) return fail('Please enter a name');
+      if (players.size >= MAX_PLAYERS) return fail(`The game is full (${MAX_PLAYERS} players)`);
       const taken = new Set([...players.values()].map(p => p.name.toLowerCase()));
       let base = name, n = 2;
       while (taken.has(name.toLowerCase())) name = `${base} ${n++}`;
@@ -398,7 +450,9 @@ function act(from, a) {
       players.set(id, p);
       order.push(id);
       if (!game.vip) game.vip = id;
-      return { ok: true, pid: id };
+      const token = crypto.randomBytes(16).toString('hex');
+      tokens.set(token, id);
+      return { ok: true, token };
     }
 
     case 'photo': {
@@ -500,6 +554,7 @@ function act(from, a) {
       if (game.phase !== 'round' || !me) return fail('Not guessing right now');
       if (r.rankerId === me.id) return fail('The Ranker does not guess');
       if (writeInPending(r)) return fail('Wait for the Ranker to write in their card');
+      if (a.deal !== dealOf(r)) return fail('The cards just changed. Check your order, then seal it.');
       if (!isPerm(a.ranks)) return fail('Rank all five cards');
       r.guesses[me.id] = a.ranks.map(Number);
       checkAutoReveal();
@@ -508,7 +563,7 @@ function act(from, a) {
     // The order on a guesser's screen before they seal it, so a reveal never costs them their points.
     case 'draft':
       if (game.phase !== 'round' || !me || r.rankerId === me.id || writeInPending(r)) return { ok: true, quiet: true };
-      if (a.deal !== r.topics.map(t => t.id).join(',')) return { ok: true, quiet: true }; // for cards that have since been swapped
+      if (a.deal !== dealOf(r)) return { ok: true, quiet: true }; // for cards that have since changed
       if (isPerm(a.ranks)) r.drafts[me.id] = a.ranks.map(Number); else delete r.drafts[me.id];
       return { ok: true, quiet: true };
 
@@ -535,12 +590,14 @@ function act(from, a) {
     }
 
     case 'revealDone':
+      if (from.role !== 'tv') return fail('Only the TV can do that');
       if (game.phase === 'reveal' && r) r.revealed = true;
       return { ok: true };
 
     case 'skipRanker':
       if (!isHost) return fail('Only the host can do that');
       if (game.phase !== 'round') return fail('Not in a round');
+      if (a.ranker !== r.rankerId) return { ok: true, quiet: true }; // someone else already skipped them
       // Back to the end of this round, unless they've been skipped already or there's nobody left to go before them.
       if (!game.deferred.has(r.rankerId) && waiting().length) { game.deferred.add(r.rankerId); game.ranked.delete(r.rankerId); }
       game.roundNum--;
@@ -549,6 +606,8 @@ function act(from, a) {
 
     case 'next':
       if (!isHost) return fail('Only the host can do that');
+      // Two presses, or two hosts pressing together, move the game on once.
+      if (a.phase !== game.phase || a.turn !== game.roundNum) return { ok: true, quiet: true };
       if (game.phase === 'reveal') { if (r) r.revealed = true; game.phase = 'leaderboard'; }
       else if (game.phase === 'leaderboard') {
         nextTurn();
@@ -581,8 +640,6 @@ const MIME = {
   '.ico': 'image/x-icon', '.json': 'application/json',
 };
 
-const roleOf = r => r === 'tv' || r === 'host' ? r : 'player';
-
 // If the host's phone goes away and stays away, the first guest gets the host buttons back.
 const HOST_GRACE_MS = Number(process.env.HOST_GRACE_MS) || 5 * 60000;
 function hostLeft() {
@@ -592,18 +649,22 @@ function hostLeft() {
 }
 
 function openStream(req, res, url) {
+  const addr = addrOf(req), q = url.searchParams;
+  if (conns.size >= MAX_STREAMS) { res.writeHead(503); return res.end(); }
+  const same = [...conns].filter(c => c.addr === addr);
+  if (same.length >= MAX_STREAMS_PER_DEVICE) same[0].res.end(); // its oldest one makes room
   res.writeHead(200, {
     'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive',
   });
   res.write('retry: 1500\n\n');
-  const role = roleOf(url.searchParams.get('role'));
+  const role = grantedRole(req, q.get('role'), q.get('key'));
   if (role === 'host') game.hosted = true;
-  const c = { res, role, pid: url.searchParams.get('pid') || null };
+  const c = { res, role, pid: tokens.get(q.get('token')) || null, addr };
   conns.add(c);
   push(c);
   broadcast(); // online status changed
   const beat = setInterval(() => res.write(': ping\n\n'), 15000);
-  req.on('close', () => {
+  res.on('close', () => {
     clearInterval(beat);
     conns.delete(c);
     if (c.role === 'host') hostLeft();
@@ -622,7 +683,8 @@ function handleApi(req, res) {
     let result;
     try {
       const a = JSON.parse(body || '{}');
-      result = act({ role: roleOf(a.role), pid: a.pid || null }, a);
+      result = a.type === 'claimHost' ? claimHost(req, a.code)
+        : act({ role: grantedRole(req, a.role, a.key), pid: tokens.get(a.token) || null }, a);
     } catch (e) {
       result = { ok: false, error: 'Bad request' };
     }
@@ -633,7 +695,8 @@ function handleApi(req, res) {
 }
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400); return res.end('Bad address'); }
   if (url.pathname === '/events') return openStream(req, res, url);
   if (url.pathname === '/api' && req.method === 'POST') return handleApi(req, res);
   const ph = /^\/photo\/([0-9a-f]{16})\.jpg$/.exec(url.pathname);
@@ -665,9 +728,14 @@ server.on('connection', sock => {
 
 loadDeck();
 
+// Keep the QR code right if the computer's address changes.
+let lastJoinUrl = joinUrl();
+setInterval(() => { const u = joinUrl(); if (u !== lastJoinUrl) { lastJoinUrl = u; broadcast(); } }, 5000).unref();
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log('\n  ⭐  STAR TO COAL  🪨\n');
   console.log(`  TV screen:    http://localhost:${PORT}/tv`);
-  console.log(`  Phones join:  ${JOIN_URL}`);
+  console.log(`  Phones join:  ${joinUrl()}`);
+  console.log(`  Host code:    ${HOST_CODE}  (to run the screen from a phone)`);
   console.log('\n  Keep this window open while you play. Press Ctrl+C to quit.\n');
 });

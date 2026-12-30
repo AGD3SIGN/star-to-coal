@@ -27,7 +27,9 @@ Double-click **`Start Star to Coal.bat`**. The TV screen opens in your browser b
 1. On the TV screen, click once to start, then press **F** for full screen.
 2. Everyone scans the QR code (or types the address shown) and types a name and picks a color. They can also tap **Take a selfie** to use a photo; otherwise they show as a monogram of their initials. Photos can be retaken or removed from the phone's lobby screen, stay only in the server's memory, and are gone when it stops.
 3. The first person to join is the **host phone** 🎙️ and gets Start / Next / Reveal buttons too. Anyone can also control the game from the computer.
-   - **Want to run the game without playing?** On the join page, tap **Not playing? Just run the screen**. That phone gets all the host buttons and isn't in the game, and no guest gets host buttons while it's in charge. Tap **Play instead** in the lobby to switch back.
+   - **Want to run the game without playing?** On the join page, tap **Not playing? Just run the screen**. That phone gets all the host buttons and isn't in the game, and no guest gets host buttons while it's in charge. It asks for the **host code**: press **H** on the TV screen to see it, or look in the game's window. The code changes each time the game starts (set `HOST_CODE` to choose your own). Tap **Play instead** in the lobby to switch back.
+
+The computer running the game can always show the TV screen. To open it on another device, such as a TV's own browser, go to the join address with `/tv` on the end and enter the host code. Up to 40 people can play.
 
 If a phone never loads the page:
 - Check that it's on the same Wi-Fi as the computer.
@@ -56,6 +58,7 @@ The turn reveals automatically once the Ranker and everyone else have locked in,
 | F | Full screen |
 | N | Background music: soft, louder, off |
 | M | Mute / unmute everything |
+| H | Show the host code |
 
 Click a player in the lobby to remove them.
 

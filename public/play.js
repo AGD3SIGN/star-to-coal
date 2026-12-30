@@ -96,8 +96,8 @@ const initialsOf = name => {
 };
 
 function forget() {
-  localStorage.removeItem('s2c_pid');
-  Net.pid = null;
+  localStorage.removeItem('s2c_token');
+  Net.token = null;
   key = '';
   Net.open();
 }
@@ -162,7 +162,7 @@ app.addEventListener('click', e => {
   if (act === 'reveal' && !readyToReveal(S)) return;
   if (act === 'endGame' && !confirm('End the game now?')) return;
   if (act === 'skipRanker' && !confirm(`Skip ${P(S.round.rankerId)?.name} for now? If others still have to rank, they'll be asked again at the end of this round.`)) return;
-  Net.send(act);
+  hostAct(act);
 });
 
 // ---------------------------------------------------------------- join
@@ -207,8 +207,8 @@ function buildJoin() {
     if ($('joinBtn')) $('joinBtn').disabled = false;
     if (!out.ok) return;
     localStorage.setItem('s2c_name', name);
-    localStorage.setItem('s2c_pid', out.pid);
-    Net.pid = out.pid;
+    localStorage.setItem('s2c_token', out.token);
+    Net.token = out.token;
     buzz(30);
     Net.open();
     if (joinPhoto) Net.send('photo', { data: joinPhoto });
@@ -380,7 +380,7 @@ function buildRound() {
       if (draft.includes(null)) return;
       $('lockBtn').disabled = true;
       buzz([20, 40, 20]);
-      const out = await Net.send(ranker ? 'rank' : 'guess', { ranks: draft });
+      const out = await Net.send(ranker ? 'rank' : 'guess', { ranks: draft, deal: dealOf(r) });
       if (!out.ok && $('lockBtn')) $('lockBtn').disabled = false;
     };
     wireWriteIn(r);
@@ -413,14 +413,15 @@ function paintPicker() {
 
 // Tell the game the order so far, so it still counts if the reveal comes before they seal it.
 let draftSent = '';
-function shareDraft() {
+async function shareDraft() {
   const r = S.round;
   if (!r || r.rankerId === S.me.id || S.me.guess) return;
-  const ranks = draft.includes(null) ? null : [...draft], deal = r.topics.map(t => t.id).join(',');
+  const ranks = draft.includes(null) ? null : [...draft], deal = dealOf(r);
   const key = S.roundNum + deal + ranks;
   if (key === draftSent || (!ranks && !draftSent.startsWith(S.roundNum + deal))) return;
   draftSent = key;
-  Net.send('draft', { ranks, deal });
+  const out = await Net.send('draft', { ranks, deal });
+  if (!out.ok && draftSent === key) draftSent = ''; // sent again with the next update
 }
 
 const writeInForm = text => `<div class="writein-box">
@@ -457,6 +458,7 @@ function updateRound() {
   if (pr) pr.innerHTML = `${r.rankerLocked ? 'Ranker has ranked' : 'Ranker is ranking'} · <b>${r.lockedIds.length} of ${guessers.length}</b> guesses in`;
   const hr = $('hostReveal');
   if (hr) hr.disabled = !r.rankerLocked;
+  if ($('picker')) shareDraft();
   paintTimer();
 }
 
@@ -644,9 +646,9 @@ function buildFinal() {
 
 // ---------------------------------------------------------------- start (after everything above is defined)
 
-Net.pid = localStorage.getItem('s2c_pid');
+Net.token = localStorage.getItem('s2c_token');
 Net.connect(hosting ? 'host' : 'player', st => {
   S = st;
-  if (Net.pid && Net.streamPid === Net.pid && !st.me) { forget(); return; } // server restarted or we were removed
+  if (Net.token && Net.streamToken === Net.token && !st.me) { forget(); return; } // server restarted or we were removed
   try { render(); } catch (err) { console.error(err); key = ''; }
 });

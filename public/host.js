@@ -20,6 +20,14 @@ const hostGuests = () => S.players.length
 
 let hostScene = '';
 function buildHost() {
+  if (S.role !== 'host') {
+    hostScene = '';
+    app.innerHTML = `<div class="pscreen host"><h1 class="big">Run the screen</h1>${hostCodeForm()}
+      <div class="photo-actions"><button class="textlink" id="unhost">Play instead</button></div></div>`;
+    wireHostCode();
+    $('unhost').onclick = () => setHosting(false);
+    return;
+  }
   const scene = S.phase + S.roundNum, same = scene === hostScene && !!document.querySelector('.pscreen.host');
   hostScene = scene;
   const s = S.settings, r = S.round, n = S.players.length;
@@ -83,6 +91,6 @@ function buildHost() {
 }
 
 // Everything the host screen shows, so it redraws only when something on it changed.
-const hostKey = () => JSON.stringify(['host', S.phase, S.roundNum, S.cycle, S.turn, S.turns, S.last, S.settings,
+const hostKey = () => S.role !== 'host' ? 'host-code' : JSON.stringify(['host', S.phase, S.roundNum, S.cycle, S.turn, S.turns, S.last, S.settings,
   S.players.map(p => [p.id, p.photo, p.online]),
   S.round && [S.round.rankerId, S.round.rankerLocked, S.round.lockedIds, S.round.revealed, S.round.topics.some(t => t.hidden)]]);

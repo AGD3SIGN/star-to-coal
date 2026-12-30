@@ -403,3 +403,13 @@ body::after { background: radial-gradient(ellipse at center, transparent 55%, rg
 /* small text that sits over the firelight */
 .begin .note, .guessers .hint, .lk .nm { text-shadow: 0 0 0.5em rgba(6, 14, 10, 0.95), 0 0 0.2em rgba(6, 14, 10, 0.9); }
 .begin .note { color: var(--ivory); }
+
+/* ---------- host code, asked on any device that isn't the game's own computer ---------- */
+#gate { position: fixed; inset: 0; z-index: 300; display: grid; place-content: center; text-align: center;
+  background: radial-gradient(ellipse at center, var(--fir-lift), var(--fir-deep) 75%); }
+#gate .wordmark { font-size: 6rem; margin-bottom: 3rem; }
+#gate .field { display: block; width: 14rem; margin: 1rem auto; padding: 0.3em; text-align: center; font-family: var(--display); font-size: 3rem; letter-spacing: 0.2em;
+  color: var(--ivory); background: transparent; border: 0; border-bottom: 1px solid var(--gold-line); outline: none; }
+#gate .field:focus { border-bottom-color: var(--gold-hi); }
+#gate .sub { font-family: var(--serif); font-size: 1.3rem; color: var(--muted); margin: 0 0 2rem; }
+#gate .eyebrow { display: block; }

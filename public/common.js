@@ -158,7 +158,8 @@ const MODE_BLURB = {
 
 const Net = {
   role: 'player',
-  pid: null,
+  token: null,                             // proves which player this phone is
+  key: localStorage.getItem('s2c_key'),    // proves this device entered the host code
   es: null,
   onState: null,
   clockOffset: 0,
@@ -170,9 +171,10 @@ const Net = {
   open() {
     if (this.es) this.es.close();
     const q = new URLSearchParams({ role: this.role });
-    if (this.pid) q.set('pid', this.pid);
+    if (this.token) q.set('token', this.token);
+    if (this.key && this.role !== 'player') q.set('key', this.key);
     const es = this.es = new EventSource('/events?' + q);
-    this.streamPid = this.pid; // whose view this stream carries
+    this.streamToken = this.token; // whose view this stream carries
     es.onmessage = e => {
       if (es !== this.es) return; // a message from a stream we already replaced
       const st = JSON.parse(e.data);
@@ -192,7 +194,7 @@ const Net = {
       const res = await fetch('/api', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, type, role: this.role, pid: this.pid }),
+        body: JSON.stringify({ ...data, type, role: this.role, token: this.token, key: this.key || undefined }),
       });
       const out = await res.json();
       if (!out.ok && out.error) toast(out.error);
@@ -204,7 +206,39 @@ const Net = {
   },
 };
 
-function toast(msg) {
+// Which cards a guess is for. Matches dealOf() in server.js.
+const dealOf = r => r.topics.map(t => t.id + (t.writeIn ? '=' + t.text : '')).join(',');
+
+// Host buttons change under the finger as the game moves on, so a double tap must not press the next one too.
+let hostActAt = 0;
+function hostAct(act) {
+  if (Date.now() - hostActAt < 900) return;
+  hostActAt = Date.now();
+  return Net.send(act, { phase: S.phase, turn: S.roundNum, ranker: S.round?.rankerId });
+}
+
+// Asked of any device other than the game's own computer before it can be the TV or the host.
+const hostCodeForm = () => `<label class="eyebrow" for="hostCode">Host code</label>
+  <input id="hostCode" class="field" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="0000">
+  <p class="sub">On the computer running the game, press <b>H</b> on the TV screen to see it.</p>
+  <button class="btn primary" id="hostCodeBtn">Continue</button>`;
+function wireHostCode() {
+  const inp = document.getElementById('hostCode'), btn = document.getElementById('hostCodeBtn');
+  const go = async () => {
+    if (!inp.value.trim()) return inp.focus();
+    btn.disabled = true;
+    const out = await Net.send('claimHost', { code: inp.value });
+    btn.disabled = false;
+    if (!out.ok) return inp.select();
+    Net.key = out.key;
+    localStorage.setItem('s2c_key', out.key);
+    Net.open();
+  };
+  btn.onclick = go;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+}
+
+function toast(msg, ms = 2800) {
   let el = document.getElementById('toast');
   if (!el) {
     el = document.createElement('div');
@@ -215,7 +249,7 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 2800);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
 }
 
 // Run a light sweep across any element with a .sheen child.
